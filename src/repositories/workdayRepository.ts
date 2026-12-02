@@ -95,3 +95,13 @@ export async function finishActive(
   );
   return result.rows[0] ?? null;
 }
+
+export async function listFinishedByUserDate(userId: string, date: string): Promise<WorkdayRecord[]> {
+  const result = await db.query<WorkdayRecord>(
+    `SELECT * FROM workdays
+     WHERE user_id = $1 AND date = $2 AND status = 'finished'
+     ORDER BY created_at ASC`,
+    [userId, date],
+  );
+  return result.rows;
+}

@@ -1,4 +1,5 @@
 import { BadRequestError, NotFoundError } from "../middleware/errorHandler";
+import { getDailySummary } from "./insightsService";
 import { replaceWorkdayGroups, WorkdayExpenseTotals } from "../repositories/expenseRepository";
 import {
   createActive,
@@ -90,10 +91,12 @@ export async function finishWorkday(userId: string, workdayId: string, input: Wo
     return { ...updated, date: recordDate(updated.date) };
   });
 
+  const daySummary = await getDailySummary(userId, recordDate(workday.date));
   return {
     ...workday,
     expenses_fuel: input.expenses_fuel ?? 0,
     expenses_food: input.expenses_food ?? 0,
     expenses_other: input.expenses_other ?? 0,
+    daySummary,
   };
 }
