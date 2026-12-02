@@ -11,6 +11,7 @@ export interface WorkdayRecord {
   earnings_99: string;
   earnings_particular: string;
   status: "active" | "finished";
+  version: number;
   created_at: Date;
   updated_at: Date;
 }
@@ -104,4 +105,73 @@ export async function listFinishedByUserDate(userId: string, date: string): Prom
     [userId, date],
   );
   return result.rows;
+}
+
+export type EditableWorkdayField =
+  | "date"
+  | "start_odometer"
+  | "end_odometer"
+  | "earnings_uber"
+  | "earnings_99"
+  | "earnings_particular";
+
+export type WorkdayUpdate = {
+  date?: string;
+  start_odometer?: number;
+  end_odometer?: number;
+  earnings_uber?: number;
+  earnings_99?: number;
+  earnings_particular?: number;
+};
+
+export async function findByIdForUser(userId: string, workdayId: string): Promise<WorkdayRecord | null> {
+  const result = await db.query<WorkdayRecord>(
+    "SELECT * FROM workdays WHERE id = $1 AND user_id = $2",
+    [workdayId, userId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function lockFinishedById(
+  client: PoolClient,
+  userId: string,
+  workdayId: string,
+): Promise<WorkdayRecord | null> {
+  const result = await client.query<WorkdayRecord>(
+    `SELECT * FROM workdays
+     WHERE id = $1 AND user_id = $2 AND status = 'finished'
+     FOR UPDATE`,
+    [workdayId, userId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function updateFinishedWithVersion(
+  client: PoolClient,
+  userId: string,
+  workdayId: string,
+  expectedVersion: number,
+  data: WorkdayUpdate,
+): Promise<WorkdayRecord | null> {
+  const allowedFields = new Set<EditableWorkdayField>([
+    "date",
+    "start_odometer",
+    "end_odometer",
+    "earnings_uber",
+    "earnings_99",
+    "earnings_particular",
+  ]);
+  const fields = Object.keys(data) as EditableWorkdayField[];
+  if (fields.some((field) => !allowedFields.has(field))) throw new Error("Unsupported workday update field.");
+  if (fields.length === 0) return null;
+  const values = fields.map((field) => data[field]);
+  const setClause = fields.map((field, index) => `${field} = $${index + 1}`).join(", ");
+  const result = await client.query<WorkdayRecord>(
+    `UPDATE workdays SET ${setClause}, version = version + 1, updated_at = NOW()
+     WHERE id = $${fields.length + 1} AND user_id = $${fields.length + 2}
+       AND status = 'finished' AND version = $${fields.length + 3}
+     RETURNING *`,
+    [...values, workdayId, userId, expectedVersion],
+  );
+  return result.rows[0] ?? null;
 }

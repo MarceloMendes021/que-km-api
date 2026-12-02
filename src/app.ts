@@ -24,6 +24,7 @@ export function createApp({ authMiddleware }: AppOptions = {}) {
   app.use(
     cors({
       origin: process.env.ALLOWED_ORIGINS?.split(",") || "*",
+      exposedHeaders: ["ETag"],
     }),
   );
 

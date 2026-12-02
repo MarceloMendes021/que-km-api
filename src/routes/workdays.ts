@@ -3,7 +3,8 @@ import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { db } from "../db/client";
 import { finishWorkday, startWorkday } from "../services/workdayService";
-import { BadRequestError, NotFoundError } from "../middleware/errorHandler";
+import { BadRequestError } from "../middleware/errorHandler";
+import { getWorkdayDetail, updateWorkday as updateWorkdayService, workdayEtag } from "../services/workdayService";
 
 const router = Router();
 
@@ -227,6 +228,39 @@ router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunct
  *       401:
  *         description: NÃ£o autorizado
  */
+/**
+ * @swagger
+ * /api/workdays/{id}:
+ *   get:
+ *     summary: Consulta uma jornada finalizada e sua versão
+ *     tags: [Workdays]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Jornada e cabeçalho ETag da versão atual
+ *       404:
+ *         description: Jornada não encontrada
+ *       401:
+ *         description: Não autorizado
+ */
+router.get("/:id", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id as string;
+    const workday = await getWorkdayDetail(req.userId!, id);
+    res.setHeader("ETag", workdayEtag(workday.id, workday.version));
+    res.json(workday);
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.delete("/:id", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
@@ -248,6 +282,9 @@ router.delete("/:id", requireAuth, async (req: Request, res: Response, next: Nex
 });
 
 const updateWorkdaySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  start_odometer: z.number().min(0).optional(),
+  end_odometer: z.number().min(0).optional(),
   earnings_uber: z.number().min(0).optional(),
   earnings_99: z.number().min(0).optional(),
   earnings_particular: z.number().min(0).optional(),
@@ -255,6 +292,13 @@ const updateWorkdaySchema = z.object({
   expenses_food: z.number().min(0).optional(),
   expenses_other: z.number().min(0).optional(),
 });
+
+function expectedVersionFromHeader(ifMatch: string | undefined, workdayId: string): number | undefined {
+  if (!ifMatch) return undefined;
+  const escapedId = workdayId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = ifMatch.match(new RegExp(`^"workday-${escapedId}-v(\\d+)"$`));
+  return match ? Number(match[1]) : -1;
+}
 
 /**
  * @swagger
@@ -298,54 +342,12 @@ const updateWorkdaySchema = z.object({
  */
 router.patch("/:id", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const data = updateWorkdaySchema.parse(req.body);
-
-    const workday = await db.query(`SELECT id FROM workdays WHERE id = $1 AND user_id = $2 AND status = 'finished'`, [id, req.userId]);
-
-    if (!workday.rows[0]) {
-      throw new NotFoundError("Jornada nÃ£o encontrada");
-    }
-
-    const result = await db.query(
-      `UPDATE workdays SET
-         earnings_uber = COALESCE($1, earnings_uber),
-         earnings_99 = COALESCE($2, earnings_99),
-         earnings_particular = COALESCE($3, earnings_particular),
-         updated_at = NOW()
-       WHERE id = $4 AND user_id = $5
-       RETURNING *`,
-      [data.earnings_uber, data.earnings_99, data.earnings_particular, id, req.userId],
-    );
-
-    if (data.expenses_fuel !== undefined) {
-      await db.query(`DELETE FROM expenses WHERE workday_id = $1 AND category = 'fuel'`, [id]);
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-     VALUES ($1, $2, 'fuel', $3, (SELECT date FROM workdays WHERE id = $2))`,
-        [req.userId, id, data.expenses_fuel],
-      );
-    }
-
-    if (data.expenses_food !== undefined) {
-      await db.query(`DELETE FROM expenses WHERE workday_id = $1 AND category = 'food'`, [id]);
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-     VALUES ($1, $2, 'food', $3, (SELECT date FROM workdays WHERE id = $2))`,
-        [req.userId, id, data.expenses_food],
-      );
-    }
-
-    if (data.expenses_other !== undefined) {
-      await db.query(`DELETE FROM expenses WHERE workday_id = $1 AND category = 'other'`, [id]);
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-     VALUES ($1, $2, 'other', $3, (SELECT date FROM workdays WHERE id = $2))`,
-        [req.userId, id, data.expenses_other],
-      );
-    }
-
-    res.json(result.rows[0]);
+    const expectedVersion = expectedVersionFromHeader(req.get("If-Match"), id);
+    const result = await updateWorkdayService(req.userId!, id, expectedVersion, data);
+    res.setHeader("ETag", workdayEtag(id, result.workday.version));
+    res.json(result);
   } catch (error) {
     next(error);
   }

@@ -1,4 +1,5 @@
 import { PoolClient } from "pg";
+import { db } from "../db/client";
 
 export type WorkdayExpenseGroup = "fuel" | "food" | "other";
 export type WorkdayExpenseTotals = Record<WorkdayExpenseGroup, number>;
@@ -25,4 +26,21 @@ export async function replaceWorkdayGroups(
       );
     }
   }
+}
+
+export async function getWorkdayTotals(
+  userId: string,
+  workdayId: string,
+  client: PoolClient | typeof db = db,
+): Promise<WorkdayExpenseTotals> {
+  const result = await client.query<{ category: WorkdayExpenseGroup; total: string }>(
+    `SELECT category, COALESCE(SUM(amount), 0)::text AS total
+     FROM expenses
+     WHERE user_id = $1 AND workday_id = $2 AND category IN ('fuel', 'food', 'other')
+     GROUP BY category`,
+    [userId, workdayId],
+  );
+  const totals: WorkdayExpenseTotals = { fuel: 0, food: 0, other: 0 };
+  for (const row of result.rows) totals[row.category] = Number(row.total);
+  return totals;
 }
