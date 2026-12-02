@@ -5,6 +5,7 @@ import { dateSchema, monthSchema } from "../schemas/common";
 import { createExpense, deleteExpense, listExpenses, updateExpense } from "../services/expenseService";
 
 const router = Router();
+const idempotencyKeySchema = z.string().uuid().optional();
 
 const createExpenseSchema = z.object({
   category: z.enum(["fuel", "food", "maintenance", "fine", "rental", "financing", "insurance", "other"]),
@@ -55,6 +56,14 @@ router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunct
  *     tags: [Expenses]
  *     security:
  *       - bearerAuth: []
+ *     parameters:
+ *       - in: header
+ *         name: Idempotency-Key
+ *         required: false
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: Reutilize o mesmo UUID ao repetir a mesma criação.
  *     requestBody:
  *       required: true
  *       content:
@@ -83,11 +92,14 @@ router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunct
  *         description: Despesa criada
  *       401:
  *         description: Não autorizado
+ *       409:
+ *         description: Chave reutilizada com outro conteúdo
  */
 router.post("/", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const data = createExpenseSchema.parse(req.body);
-    res.status(201).json(await createExpense(req.userId!, data));
+    const idempotencyKey = idempotencyKeySchema.parse(req.get("Idempotency-Key"));
+    res.status(201).json(await createExpense(req.userId!, data, idempotencyKey));
   } catch (error) {
     next(error);
   }

@@ -1,19 +1,22 @@
 import { BadRequestError, NotFoundError } from "../middleware/errorHandler";
 import {
   createIndependent,
+  createIndependentIdempotently,
   deleteIndependentById,
   ExpenseCreate,
   ExpenseUpdate,
   listByUserMonth,
   updateIndependentById,
 } from "../repositories/expenseRepository";
+import { fingerprintExpenseRequest } from "./expenseIdempotency";
 
 export function listExpenses(userId: string, month: string) {
   return listByUserMonth(userId, month);
 }
 
-export function createExpense(userId: string, data: ExpenseCreate) {
-  return createIndependent(userId, data);
+export function createExpense(userId: string, data: ExpenseCreate, idempotencyKey?: string) {
+  if (!idempotencyKey) return createIndependent(userId, data);
+  return createIndependentIdempotently(userId, idempotencyKey, fingerprintExpenseRequest(data), data);
 }
 
 export async function updateExpense(userId: string, expenseId: string, data: ExpenseUpdate) {

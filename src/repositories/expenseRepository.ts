@@ -1,5 +1,6 @@
 import { PoolClient } from "pg";
 import { db } from "../db/client";
+import { ConflictError } from "../middleware/errorHandler";
 
 export interface ExpenseRecord {
   id: string;
@@ -57,6 +58,64 @@ export async function createIndependent(userId: string, data: ExpenseCreate): Pr
     userId,
     data,
   );
+}
+
+export async function createIndependentIdempotently(
+  userId: string,
+  idempotencyKey: string,
+  requestHash: string,
+  data: ExpenseCreate,
+): Promise<ExpenseRecord> {
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    const reservation = await client.query(
+      `INSERT INTO expense_idempotency_keys (user_id, idempotency_key, request_hash, response_body)
+       VALUES ($1, $2, $3, 'null'::jsonb)
+       ON CONFLICT (user_id, idempotency_key) DO NOTHING
+       RETURNING idempotency_key`,
+      [userId, idempotencyKey, requestHash],
+    );
+
+    if (reservation.rowCount === 0) {
+      const existing = await client.query<{ request_hash: string; response_body: ExpenseRecord | null }>(
+        `SELECT request_hash, response_body
+         FROM expense_idempotency_keys
+         WHERE user_id = $1 AND idempotency_key = $2
+         FOR UPDATE`,
+        [userId, idempotencyKey],
+      );
+      const record = existing.rows[0];
+      if (!record) throw new Error("Idempotency record disappeared before it could be replayed.");
+      if (record.request_hash !== requestHash) {
+        throw new ConflictError("Esta chave de idempotência já foi usada com dados diferentes.");
+      }
+      if (!record.response_body) throw new Error("Idempotency record has no stored response.");
+
+      await client.query("COMMIT");
+      return record.response_body;
+    }
+
+    const expense = await insertIndependent(
+      (query, values) => client.query<ExpenseRecord>(query, values).then((result) => result.rows[0]),
+      userId,
+      data,
+    );
+    await client.query(
+      `UPDATE expense_idempotency_keys
+       SET response_body = $3::jsonb
+       WHERE user_id = $1 AND idempotency_key = $2`,
+      [userId, idempotencyKey, JSON.stringify(expense)],
+    );
+
+    await client.query("COMMIT");
+    return expense;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function updateIndependentById(
