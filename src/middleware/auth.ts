@@ -17,6 +17,12 @@ const clerk = createClerkClient({
 });
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const testAuthMiddleware = req.app.locals.testAuthMiddleware;
+  if (process.env.NODE_ENV === "test" && typeof testAuthMiddleware === "function") {
+    testAuthMiddleware(req, res, next);
+    return;
+  }
+
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith("Bearer ")) {

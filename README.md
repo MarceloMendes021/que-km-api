@@ -7,6 +7,7 @@ Backend REST para o app de controle financeiro de motoristas autônomos.
 [Frontend](https://github.com/MarceloMendes021/que-km-web) · [API em Produção](https://que-km-api.onrender.com) · [Reportar Bug](https://github.com/MarceloMendes021/que-km-api/issues)
 
 ![Deploy](https://img.shields.io/badge/deploy-render-46E3B7?style=flat-square&logo=render)
+![API CI](https://github.com/MarceloMendes021/que-km-api/actions/workflows/ci.yml/badge.svg?branch=develop)
 ![TypeScript](https://img.shields.io/badge/typescript-6.0-007ACC?style=flat-square&logo=typescript)
 ![Node.js](https://img.shields.io/badge/node-22-339933?style=flat-square&logo=node.js)
 
@@ -118,8 +119,9 @@ Authorization: Bearer <clerk_jwt_token>
 
 ## Pré-requisitos
 
-- [Node.js](https://nodejs.org) v18 ou superior
+- [Node.js](https://nodejs.org) v22
 - PostgreSQL rodando localmente ou acessível via URL
+- [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) para iniciar o banco isolado usado nos testes de integração locais
 - Uma conta no [Clerk](https://clerk.com) com um aplicativo criado
 
 ---
@@ -186,6 +188,24 @@ O servidor sobe em `http://localhost:3000`.
 npm run build    # Compila o TypeScript para dist/
 npm start        # Roda a versão compilada (produção)
 ```
+
+## Testes e integração contínua
+
+Os testes unitários usam `node:test` e podem ser executados sem PostgreSQL:
+
+```bash
+npm run test:unit
+```
+
+Com o Docker Desktop aberto, inicie o banco isolado, execute os testes de integração e pare o container automaticamente:
+
+```bash
+npm run test:local
+```
+
+O comando usa o serviço definido em `compose.test.yaml`, publica a porta somente em `127.0.0.1:5433`, aguarda o PostgreSQL ficar pronto e define `TEST_DATABASE_URL` apenas durante a execução. O volume `postgres_test_data` conserva o banco de teste entre execuções. Para parar manualmente o container, use `npm run test:db:stop`; para apagar somente esse banco de teste, use `docker compose -f compose.test.yaml down --volumes`.
+
+O helper verifica se o nome da base termina em `_test`, aplica as migrações uma vez e limpa apenas os registros dos usuários de teste. A suíte usa autenticação injetada e não precisa de chaves Clerk. Nunca configure `TEST_DATABASE_URL` com uma URL de produção. O workflow público **API CI** continua executando os testes em um PostgreSQL temporário no GitHub Actions.
 
 ---
 
