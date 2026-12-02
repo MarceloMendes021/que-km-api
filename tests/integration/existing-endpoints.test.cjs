@@ -146,6 +146,21 @@ test("every existing non-workday endpoint has a successful HTTP path", async (t)
     });
     assert.equal(clearGoalResponse.status, 200);
     assert.equal((await clearGoalResponse.json()).min_value_per_km, null);
+
+    const zeroGoalResponse = await fetch(`${app.baseUrl}/api/journey-config`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ min_value_per_km: 0 }),
+    });
+    assert.equal(zeroGoalResponse.status, 200);
+    assert.equal((await zeroGoalResponse.json()).min_value_per_km, null);
+
+    const negativeGoalResponse = await fetch(`${app.baseUrl}/api/journey-config`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ min_value_per_km: -1 }),
+    });
+    assert.equal(negativeGoalResponse.status, 400);
   });
 
   await t.test("GET, POST, PATCH and DELETE /api/expenses", async () => {
