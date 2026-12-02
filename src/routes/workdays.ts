@@ -2,12 +2,13 @@ import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { db } from "../db/client";
+import { startWorkday } from "../services/workdayService";
 import { BadRequestError, NotFoundError } from "../middleware/errorHandler";
 
 const router = Router();
 
 const startWorkdaySchema = z.object({
-  start_odometer: z.number().min(0),
+  start_odometer: z.number(),
 });
 
 const finishWorkdaySchema = z.object({
@@ -43,32 +44,14 @@ const finishWorkdaySchema = z.object({
  *       201:
  *         description: Jornada iniciada
  *       400:
- *         description: Já existe uma jornada ativa
+ *         description: JÃ¡ existe uma jornada ativa
  *       401:
- *         description: Não autorizado
+ *         description: NÃ£o autorizado
  */
 router.post("/", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { start_odometer } = startWorkdaySchema.parse(req.body);
-
-    const active = await db.query(
-      `SELECT id FROM workdays 
-       WHERE user_id = $1 AND status = 'active'`,
-      [req.userId],
-    );
-
-    if (active.rows[0]) {
-      throw new BadRequestError("Já existe uma jornada ativa");
-    }
-
-    const result = await db.query(
-      `INSERT INTO workdays (user_id, date, start_odometer, status)
-       VALUES ($1, (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date, $2, 'active')
-       RETURNING *`,
-      [req.userId, start_odometer],
-    );
-
-    res.status(201).json(result.rows[0]);
+    res.status(201).json(await startWorkday(req.userId!, start_odometer));
   } catch (error) {
     next(error);
   }
@@ -78,7 +61,7 @@ router.post("/", requireAuth, async (req: Request, res: Response, next: NextFunc
  * @swagger
  * /api/workdays/active:
  *   get:
- *     summary: Retorna a jornada ativa do usuário
+ *     summary: Retorna a jornada ativa do usuÃ¡rio
  *     tags: [Workdays]
  *     security:
  *       - bearerAuth: []
@@ -86,7 +69,7 @@ router.post("/", requireAuth, async (req: Request, res: Response, next: NextFunc
  *       200:
  *         description: Jornada ativa ou null
  *       401:
- *         description: Não autorizado
+ *         description: NÃ£o autorizado
  */
 router.get("/active", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -151,9 +134,9 @@ router.get("/active", requireAuth, async (req: Request, res: Response, next: Nex
  *       400:
  *         description: KM final menor que KM inicial
  *       404:
- *         description: Jornada não encontrada
+ *         description: Jornada nÃ£o encontrada
  *       401:
- *         description: Não autorizado
+ *         description: NÃ£o autorizado
  */
 router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -167,11 +150,11 @@ router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, nex
     );
 
     if (!workday.rows[0]) {
-      throw new NotFoundError("Jornada não encontrada ou já encerrada");
+      throw new NotFoundError("Jornada nÃ£o encontrada ou jÃ¡ encerrada");
     }
 
     if (data.end_odometer < workday.rows[0].start_odometer) {
-      throw new BadRequestError("KM final não pode ser menor que o KM inicial");
+      throw new BadRequestError("KM final nÃ£o pode ser menor que o KM inicial");
     }
 
     const result = await db.query(
@@ -228,7 +211,7 @@ router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, nex
  * @swagger
  * /api/workdays:
  *   get:
- *     summary: Lista jornadas finalizadas do mês
+ *     summary: Lista jornadas finalizadas do mÃªs
  *     tags: [Workdays]
  *     security:
  *       - bearerAuth: []
@@ -239,21 +222,21 @@ router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, nex
  *         schema:
  *           type: string
  *           example: 2026-07
- *         description: Mês no formato YYYY-MM
+ *         description: MÃªs no formato YYYY-MM
  *     responses:
  *       200:
  *         description: Lista de jornadas
  *       400:
- *         description: Mês não informado
+ *         description: MÃªs nÃ£o informado
  *       401:
- *         description: Não autorizado
+ *         description: NÃ£o autorizado
  */
 router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { month } = req.query;
 
     if (!month || typeof month !== "string") {
-      throw new BadRequestError("Informe o mês no formato YYYY-MM");
+      throw new BadRequestError("Informe o mÃªs no formato YYYY-MM");
     }
 
     const result = await db.query(
@@ -299,9 +282,9 @@ router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunct
  *       200:
  *         description: Jornada removida
  *       404:
- *         description: Jornada não encontrada
+ *         description: Jornada nÃ£o encontrada
  *       401:
- *         description: Não autorizado
+ *         description: NÃ£o autorizado
  */
 router.delete("/:id", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -310,7 +293,7 @@ router.delete("/:id", requireAuth, async (req: Request, res: Response, next: Nex
     const workday = await db.query(`SELECT id FROM workdays WHERE id = $1 AND user_id = $2`, [id, req.userId]);
 
     if (!workday.rows[0]) {
-      return res.status(404).json({ error: "Jornada não encontrada" });
+      return res.status(404).json({ error: "Jornada nÃ£o encontrada" });
     }
 
     await db.query(`DELETE FROM expenses WHERE workday_id = $1`, [id]);
@@ -368,9 +351,9 @@ const updateWorkdaySchema = z.object({
  *       200:
  *         description: Jornada atualizada
  *       404:
- *         description: Jornada não encontrada
+ *         description: Jornada nÃ£o encontrada
  *       401:
- *         description: Não autorizado
+ *         description: NÃ£o autorizado
  */
 router.patch("/:id", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -380,7 +363,7 @@ router.patch("/:id", requireAuth, async (req: Request, res: Response, next: Next
     const workday = await db.query(`SELECT id FROM workdays WHERE id = $1 AND user_id = $2 AND status = 'finished'`, [id, req.userId]);
 
     if (!workday.rows[0]) {
-      throw new NotFoundError("Jornada não encontrada");
+      throw new NotFoundError("Jornada nÃ£o encontrada");
     }
 
     const result = await db.query(
