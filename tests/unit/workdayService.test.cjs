@@ -5,6 +5,7 @@ const {
   getBrazilBusinessDate,
   assertNoActiveWorkday,
   validateWorkdayStart,
+  validateFinalOdometer,
 } = require("../../dist/services/workdayService.js");
 
 test("active workday rules", async (t) => {
@@ -23,4 +24,10 @@ test("active workday rules", async (t) => {
     assert.equal(validateWorkdayStart(0), true);
     assert.throws(() => validateWorkdayStart(-1), { statusCode: 400 });
   });
+});
+
+test("the final odometer must be greater than the starting odometer", () => {
+  assert.equal(validateFinalOdometer(100, 101), true);
+  assert.throws(() => validateFinalOdometer(100, 100), { statusCode: 400 });
+  assert.throws(() => validateFinalOdometer(100, 99), { statusCode: 400 });
 });

@@ -43,3 +43,10 @@ export function validateWorkdayStart(startOdometer: number): true {
   }
   return true;
 }
+
+export function validateFinalOdometer(startOdometer: number, endOdometer: number): true {
+  if (!Number.isFinite(startOdometer) || !Number.isFinite(endOdometer) || endOdometer <= startOdometer) {
+    throw new BadRequestError("O hodômetro final deve ser maior que o inicial");
+  }
+  return true;
+}

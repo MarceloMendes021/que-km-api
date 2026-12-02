@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { db } from "../db/client";
-import { startWorkday } from "../services/workdayService";
+import { startWorkday, validateFinalOdometer } from "../services/workdayService";
 import { BadRequestError, NotFoundError } from "../middleware/errorHandler";
 
 const router = Router();
@@ -153,9 +153,7 @@ router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, nex
       throw new NotFoundError("Jornada nÃ£o encontrada ou jÃ¡ encerrada");
     }
 
-    if (data.end_odometer < workday.rows[0].start_odometer) {
-      throw new BadRequestError("KM final nÃ£o pode ser menor que o KM inicial");
-    }
+    validateFinalOdometer(Number(workday.rows[0].start_odometer), data.end_odometer);
 
     const result = await db.query(
       `UPDATE workdays SET
