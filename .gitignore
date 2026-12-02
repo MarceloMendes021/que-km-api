@@ -1,3 +1,8 @@
 node_modules/
 dist/
 .env
+
+# Local-only Spec Kit files
+/.specify/
+/specs/
+/.agents/
