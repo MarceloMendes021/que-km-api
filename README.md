@@ -257,7 +257,7 @@ Cada rota valida o `req.body` com Zod antes de qualquer lógica. Se a validaçã
 O `client.ts` usa `Pool` do `pg` com `db.on("error")` para capturar desconexões sem derrubar o servidor. Resolve o problema de cold start do PostgreSQL no Render, que encerra conexões ociosas após alguns minutos.
 
 **Erros centralizados**
-`errorHandler.ts` define classes de erro (`UnauthorizedError`, `NotFoundError`, `BadRequestError`) que carregam o status HTTP. O Express os intercepta e retorna a resposta correta sem duplicar lógica nas rotas.
+`errorHandler.ts` centraliza erros da API no formato Problem Details da RFC 9457 (`application/problem+json`). Erros de validação retornam HTTP 400 com o nome dos campos e mensagens em português; erros inesperados retornam uma mensagem genérica sem expor detalhes internos.
 
 ---
 
