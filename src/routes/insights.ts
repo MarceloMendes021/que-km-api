@@ -1,6 +1,6 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { requireAuth } from "../middleware/auth";
-import { BadRequestError } from "../middleware/errorHandler";
+import { monthSchema } from "../schemas/common";
 import { getMonthlyInsights } from "../services/insightsService";
 
 const router = Router();
@@ -31,10 +31,7 @@ const router = Router();
  */
 router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { month } = req.query;
-    if (!month || typeof month !== "string") {
-      throw new BadRequestError("Informe o mês no formato YYYY-MM");
-    }
+    const month = monthSchema.parse(req.query.month)!;
     res.json(await getMonthlyInsights(req.userId!, month));
   } catch (error) {
     next(error);

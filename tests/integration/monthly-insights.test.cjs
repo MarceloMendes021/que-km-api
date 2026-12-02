@@ -60,3 +60,19 @@ test("GET /api/insights returns monthly earnings, expenses and kilometers", asyn
   assert.equal(insights.totalKm, 10);
   assert.equal(insights.workedDays, 1);
 });
+
+test("GET /api/insights rejects missing or invalid month filters", async (t) => {
+  const cases = [
+    ["missing month", "/api/insights"],
+    ["malformed month", "/api/insights?month=2026-1"],
+    ["out-of-range month", "/api/insights?month=2026-13"],
+  ];
+
+  for (const [name, path] of cases) {
+    await t.test(name, async () => {
+      const response = await request(path, "GET");
+      assert.equal(response.status, 400);
+      assert.match(response.headers.get("content-type"), /application\/problem\+json/);
+    });
+  }
+});
