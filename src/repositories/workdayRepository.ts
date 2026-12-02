@@ -52,3 +52,46 @@ export async function createActive(
   );
   return result.rows[0];
 }
+
+export interface FinishWorkdayInput {
+  end_odometer: number;
+  earnings_uber: number;
+  earnings_99: number;
+  earnings_particular: number;
+}
+
+export async function lockActiveById(
+  client: PoolClient,
+  userId: string,
+  workdayId: string,
+): Promise<WorkdayRecord | null> {
+  const result = await client.query<WorkdayRecord>(
+    `SELECT * FROM workdays
+     WHERE id = $1 AND user_id = $2 AND status = 'active'
+     FOR UPDATE`,
+    [workdayId, userId],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function finishActive(
+  client: PoolClient,
+  userId: string,
+  workdayId: string,
+  input: FinishWorkdayInput,
+): Promise<WorkdayRecord | null> {
+  const result = await client.query<WorkdayRecord>(
+    `UPDATE workdays SET
+       end_odometer = $1,
+       earnings_uber = $2,
+       earnings_99 = $3,
+       earnings_particular = $4,
+       status = 'finished',
+       updated_at = NOW()
+     WHERE id = $5 AND user_id = $6 AND status = 'active'
+       AND $1 > start_odometer
+     RETURNING *`,
+    [input.end_odometer, input.earnings_uber, input.earnings_99, input.earnings_particular, workdayId, userId],
+  );
+  return result.rows[0] ?? null;
+}

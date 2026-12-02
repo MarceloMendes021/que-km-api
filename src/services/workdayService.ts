@@ -1,9 +1,13 @@
-import { BadRequestError } from "../middleware/errorHandler";
+import { BadRequestError, NotFoundError } from "../middleware/errorHandler";
+import { replaceWorkdayGroups, WorkdayExpenseTotals } from "../repositories/expenseRepository";
 import {
   createActive,
   findActiveByUserInTransaction,
+  lockActiveById,
+  finishActive,
   withTransaction,
   WorkdayRecord,
+  FinishWorkdayInput,
 } from "../repositories/workdayRepository";
 
 function recordDate(date: string | Date): string {
@@ -49,4 +53,47 @@ export function validateFinalOdometer(startOdometer: number, endOdometer: number
     throw new BadRequestError("O hodômetro final deve ser maior que o inicial");
   }
   return true;
+}
+
+type WorkdayFinishInput = FinishWorkdayInput & {
+  expenses_fuel?: number;
+  expenses_food?: number;
+  expenses_other?: number;
+};
+
+export function assertWorkdayCanFinish(workday: Pick<WorkdayRecord, "status"> | null): asserts workday is Pick<WorkdayRecord, "status"> {
+  if (!workday || workday.status !== "active") {
+    throw new NotFoundError("Jornada não encontrada ou já encerrada");
+  }
+}
+
+export async function finishWorkday(userId: string, workdayId: string, input: WorkdayFinishInput) {
+  const workday = await withTransaction(async (client) => {
+    const active = await lockActiveById(client, userId, workdayId);
+    assertWorkdayCanFinish(active);
+    validateFinalOdometer(Number(active.start_odometer), input.end_odometer);
+
+    const earnings = [input.earnings_uber, input.earnings_99, input.earnings_particular];
+    if (earnings.some((amount) => !Number.isFinite(amount) || amount < 0)) {
+      throw new BadRequestError("Os ganhos devem ser valores maiores ou iguais a zero");
+    }
+
+    const updated = await finishActive(client, userId, workdayId, input);
+    if (!updated) throw new BadRequestError("Não foi possível encerrar a jornada com os dados informados");
+
+    const totals: WorkdayExpenseTotals = {
+      fuel: input.expenses_fuel ?? 0,
+      food: input.expenses_food ?? 0,
+      other: input.expenses_other ?? 0,
+    };
+    await replaceWorkdayGroups(client, userId, workdayId, recordDate(active.date), totals);
+    return { ...updated, date: recordDate(updated.date) };
+  });
+
+  return {
+    ...workday,
+    expenses_fuel: input.expenses_fuel ?? 0,
+    expenses_food: input.expenses_food ?? 0,
+    expenses_other: input.expenses_other ?? 0,
+  };
 }

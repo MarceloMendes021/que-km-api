@@ -2,7 +2,7 @@ import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { db } from "../db/client";
-import { startWorkday, validateFinalOdometer } from "../services/workdayService";
+import { finishWorkday, startWorkday } from "../services/workdayService";
 import { BadRequestError, NotFoundError } from "../middleware/errorHandler";
 
 const router = Router();
@@ -140,66 +140,9 @@ router.get("/active", requireAuth, async (req: Request, res: Response, next: Nex
  */
 router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const data = finishWorkdaySchema.parse(req.body);
-
-    const workday = await db.query(
-      `SELECT * FROM workdays 
-       WHERE id = $1 AND user_id = $2 AND status = 'active'`,
-      [id, req.userId],
-    );
-
-    if (!workday.rows[0]) {
-      throw new NotFoundError("Jornada nÃ£o encontrada ou jÃ¡ encerrada");
-    }
-
-    validateFinalOdometer(Number(workday.rows[0].start_odometer), data.end_odometer);
-
-    const result = await db.query(
-      `UPDATE workdays SET
-         end_odometer = $1,
-         earnings_uber = $2,
-         earnings_99 = $3,
-         earnings_particular = $4,
-         status = 'finished',
-         updated_at = NOW()
-       WHERE id = $5 AND user_id = $6
-       RETURNING *`,
-      [data.end_odometer, data.earnings_uber, data.earnings_99, data.earnings_particular, id, req.userId],
-    );
-
-    const workdayDate = workday.rows[0].date;
-
-    if (data.expenses_fuel > 0) {
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-         VALUES ($1, $2, 'fuel', $3, $4)`,
-        [req.userId, id, data.expenses_fuel, workdayDate],
-      );
-    }
-
-    if (data.expenses_food > 0) {
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-         VALUES ($1, $2, 'food', $3, $4)`,
-        [req.userId, id, data.expenses_food, workdayDate],
-      );
-    }
-
-    if (data.expenses_other > 0) {
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-         VALUES ($1, $2, 'other', $3, $4)`,
-        [req.userId, id, data.expenses_other, workdayDate],
-      );
-    }
-
-    res.json({
-      ...result.rows[0],
-      expenses_fuel: data.expenses_fuel,
-      expenses_food: data.expenses_food,
-      expenses_other: data.expenses_other,
-    });
+    res.json(await finishWorkday(req.userId!, id, data));
   } catch (error) {
     next(error);
   }

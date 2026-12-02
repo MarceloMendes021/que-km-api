@@ -6,6 +6,7 @@ const {
   assertNoActiveWorkday,
   validateWorkdayStart,
   validateFinalOdometer,
+  assertWorkdayCanFinish,
 } = require("../../dist/services/workdayService.js");
 
 test("active workday rules", async (t) => {
@@ -30,4 +31,10 @@ test("the final odometer must be greater than the starting odometer", () => {
   assert.equal(validateFinalOdometer(100, 101), true);
   assert.throws(() => validateFinalOdometer(100, 100), { statusCode: 400 });
   assert.throws(() => validateFinalOdometer(100, 99), { statusCode: 400 });
+});
+
+test("only an active workday can be completed", () => {
+  assert.doesNotThrow(() => assertWorkdayCanFinish({ status: "active" }));
+  assert.throws(() => assertWorkdayCanFinish({ status: "finished" }), { statusCode: 404 });
+  assert.throws(() => assertWorkdayCanFinish(null), { statusCode: 404 });
 });
