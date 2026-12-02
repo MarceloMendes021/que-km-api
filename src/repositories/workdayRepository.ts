@@ -175,3 +175,17 @@ export async function updateFinishedWithVersion(
   );
   return result.rows[0] ?? null;
 }
+
+export async function deleteFinishedById(
+  client: PoolClient,
+  userId: string,
+  workdayId: string,
+): Promise<boolean> {
+  const result = await client.query(
+    `DELETE FROM workdays
+     WHERE id = $1 AND user_id = $2 AND status = 'finished'
+     RETURNING id`,
+    [workdayId, userId],
+  );
+  return result.rowCount === 1;
+}

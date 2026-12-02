@@ -1,12 +1,13 @@
 import { BadRequestError, NotFoundError, PreconditionFailedError, PreconditionRequiredError } from "../middleware/errorHandler";
 import { getDailySummary } from "./insightsService";
-import { getWorkdayTotals, replaceWorkdayGroups, WorkdayExpenseTotals } from "../repositories/expenseRepository";
+import { getWorkdayTotals, replaceWorkdayGroups, WorkdayExpenseTotals, deleteWorkdayExpenses } from "../repositories/expenseRepository";
 import {
   createActive,
   findActiveByUserInTransaction,
   findByIdForUser,
   lockFinishedById,
   updateFinishedWithVersion,
+  deleteFinishedById,
   WorkdayUpdate,
   lockActiveById,
   finishActive,
@@ -206,4 +207,22 @@ export async function updateWorkday(userId: string, workdayId: string, expectedV
     },
     daySummaries: daySummaries.filter((summary) => summary !== null),
   };
+}
+
+export function assertDeletableWorkday(workday: Pick<WorkdayRecord, "id" | "status"> | null): true {
+  if (!workday || workday.status !== "finished") throw new NotFoundError("Jornada n?o encontrada");
+  return true;
+}
+
+export async function deleteWorkday(userId: string, workdayId: string, expectedVersion: number | undefined) {
+  await withTransaction(async (client) => {
+    const workday = await lockFinishedById(client, userId, workdayId);
+    assertDeletableWorkday(workday);
+    if (!workday) throw new NotFoundError("Jornada n?o encontrada");
+    assertWorkdayVersion(workday, expectedVersion);
+    await deleteWorkdayExpenses(client, userId, workdayId);
+    const deleted = await deleteFinishedById(client, userId, workdayId);
+    if (!deleted) throw new NotFoundError("Jornada n?o encontrada");
+  });
+  return { deleted: true };
 }

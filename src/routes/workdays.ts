@@ -2,9 +2,15 @@ import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { db } from "../db/client";
-import { finishWorkday, startWorkday } from "../services/workdayService";
 import { BadRequestError } from "../middleware/errorHandler";
-import { getWorkdayDetail, updateWorkday as updateWorkdayService, workdayEtag } from "../services/workdayService";
+import {
+  deleteWorkday as deleteWorkdayService,
+  finishWorkday,
+  getWorkdayDetail,
+  startWorkday,
+  updateWorkday as updateWorkdayService,
+  workdayEtag,
+} from "../services/workdayService";
 
 const router = Router();
 
@@ -263,19 +269,9 @@ router.get("/:id", requireAuth, async (req: Request, res: Response, next: NextFu
 
 router.delete("/:id", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
-
-    const workday = await db.query(`SELECT id FROM workdays WHERE id = $1 AND user_id = $2`, [id, req.userId]);
-
-    if (!workday.rows[0]) {
-      return res.status(404).json({ error: "Jornada nÃ£o encontrada" });
-    }
-
-    await db.query(`DELETE FROM expenses WHERE workday_id = $1`, [id]);
-
-    await db.query(`DELETE FROM workdays WHERE id = $1`, [id]);
-
-    res.json({ deleted: true });
+    const id = req.params.id as string;
+    const expectedVersion = expectedVersionFromHeader(req.get("If-Match"), id);
+    res.json(await deleteWorkdayService(req.userId!, id, expectedVersion));
   } catch (error) {
     next(error);
   }

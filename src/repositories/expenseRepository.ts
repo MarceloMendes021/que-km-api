@@ -44,3 +44,10 @@ export async function getWorkdayTotals(
   for (const row of result.rows) totals[row.category] = Number(row.total);
   return totals;
 }
+
+export async function deleteWorkdayExpenses(client: PoolClient, userId: string, workdayId: string): Promise<void> {
+  await client.query(
+    "DELETE FROM expenses WHERE user_id = $1 AND workday_id = $2",
+    [userId, workdayId],
+  );
+}
