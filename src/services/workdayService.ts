@@ -98,10 +98,12 @@ export async function finishWorkday(userId: string, workdayId: string, input: Wo
 
   const daySummary = await getDailySummary(userId, recordDate(workday.date));
   return {
-    ...workday,
-    expenses_fuel: input.expenses_fuel ?? 0,
-    expenses_food: input.expenses_food ?? 0,
-    expenses_other: input.expenses_other ?? 0,
+    workday: {
+      ...workday,
+      expenses_fuel: input.expenses_fuel ?? 0,
+      expenses_food: input.expenses_food ?? 0,
+      expenses_other: input.expenses_other ?? 0,
+    },
     daySummary,
   };
 }

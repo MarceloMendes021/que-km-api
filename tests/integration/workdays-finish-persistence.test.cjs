@@ -52,9 +52,9 @@ test("finishing a workday saves its state and grouped expenses", async () => {
   });
   assert.equal(finishResponse.status, 200);
   const finished = await finishResponse.json();
-  assert.equal(finished.status, "finished");
-  assert.equal(Number(finished.expenses_fuel), 5);
-  assert.equal(Number(finished.expenses_other), 2);
+  assert.equal(finished.workday.status, "finished");
+  assert.equal(Number(finished.workday.expenses_fuel), 5);
+  assert.equal(Number(finished.workday.expenses_other), 2);
 
   const historyResponse = await fetch(`${app.baseUrl}/api/workdays?month=${started.date.slice(0, 7)}`);
   assert.equal(historyResponse.status, 200);
