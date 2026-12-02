@@ -1,22 +1,23 @@
 import { getMonthlyInputs } from "../repositories/insightsRepository";
 import { listFinishedByUserDate } from "../repositories/workdayRepository";
-import { getDailyGoal } from "../repositories/insightsRepository";
+import { getJourneyConfig } from "./journeyConfigService";
 
-export function calculateDailySummary(
-  workdays: Array<{
-    start_odometer: number | string;
-    end_odometer: number | string | null;
-    earnings_uber: number | string | null;
-    earnings_99: number | string | null;
-    earnings_particular: number | string | null;
-  }>,
-  configuredMinValuePerKm: number | null,
-) {
-  const grossEarnings = workdays.reduce(
+type DailyWorkdayInput = {
+  status: string;
+  start_odometer: number | string;
+  end_odometer: number | string | null;
+  earnings_uber: number | string | null;
+  earnings_99: number | string | null;
+  earnings_particular: number | string | null;
+};
+
+export function calculateDailySummary(workdays: DailyWorkdayInput[], configuredMinValuePerKm: number | null) {
+  const finishedWorkdays = workdays.filter((workday) => workday.status === "finished");
+  const grossEarnings = finishedWorkdays.reduce(
     (total, workday) => total + toNumber(workday.earnings_uber) + toNumber(workday.earnings_99) + toNumber(workday.earnings_particular),
     0,
   );
-  const totalKm = workdays.reduce(
+  const totalKm = finishedWorkdays.reduce(
     (total, workday) => total + Math.max(toNumber(workday.end_odometer) - toNumber(workday.start_odometer), 0),
     0,
   );
@@ -37,13 +38,15 @@ export function calculateDailySummary(
 }
 
 export async function getDailySummary(userId: string, date: string) {
-  const [workdays, configuredMinValuePerKm] = await Promise.all([
+  const [workdays, config] = await Promise.all([
     listFinishedByUserDate(userId, date),
-    getDailyGoal(userId),
+    getJourneyConfig(userId),
   ]);
   const summary = calculateDailySummary(
     workdays,
-    configuredMinValuePerKm === null ? null : Number(configuredMinValuePerKm),
+    config?.min_value_per_km === null || config?.min_value_per_km === undefined
+      ? null
+      : Number(config.min_value_per_km),
   );
   return {
     date,

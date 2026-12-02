@@ -4,6 +4,7 @@ process.env.NODE_ENV = "test";
 const { calculateDailySummary } = require("../../dist/services/insightsService.js");
 
 const workday = (start, end, uber, app99 = 0, particular = 0) => ({
+  status: "finished",
   start_odometer: start,
   end_odometer: end,
   earnings_uber: uber,
