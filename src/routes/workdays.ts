@@ -16,7 +16,7 @@ import {
 const router = Router();
 
 const startWorkdaySchema = z.object({
-  start_odometer: z.number(),
+  start_odometer: z.number().min(0),
 });
 
 const finishWorkdaySchema = z.object({

@@ -44,6 +44,17 @@ after(async () => {
   if (secondUser) await deleteTestUser(secondUser.id);
 });
 
+test("POST /api/workdays rejects a negative starting odometer", async () => {
+  const response = await fetch(`${firstApp.baseUrl}/api/workdays`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ start_odometer: -1 }),
+  });
+
+  assert.equal(response.status, 400);
+  assert.match(response.headers.get("content-type"), /application\/problem\+json/i);
+});
+
 test("POST /api/workdays and GET /api/workdays/active persist and isolate active workdays", async () => {
   const startResponses = await Promise.all([45230, 45230].map((start_odometer) =>
     fetch(`${firstApp.baseUrl}/api/workdays`, {
