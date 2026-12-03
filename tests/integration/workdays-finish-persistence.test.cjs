@@ -28,6 +28,46 @@ after(async () => {
   if (testUser) await deleteTestUser(testUser.id);
 });
 
+test("PATCH /api/workdays/:id/finish rejects negative platform earnings", async () => {
+  const startResponse = await fetch(`${app.baseUrl}/api/workdays`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ start_odometer: 100 }),
+  });
+  assert.equal(startResponse.status, 201);
+  const started = await startResponse.json();
+
+  for (const field of ["earnings_uber", "earnings_99", "earnings_particular"]) {
+    const body = {
+      end_odometer: 110,
+      earnings_uber: 0,
+      earnings_99: 0,
+      earnings_particular: 0,
+    };
+    body[field] = -1;
+
+    const response = await fetch(`${app.baseUrl}/api/workdays/${started.id}/finish`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 400, field);
+    assert.match(response.headers.get("content-type"), /application\/problem\+json/i);
+  }
+
+  const validFinish = await fetch(`${app.baseUrl}/api/workdays/${started.id}/finish`, {
+    method: "PATCH",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      end_odometer: 110,
+      earnings_uber: 0,
+      earnings_99: 0,
+      earnings_particular: 0,
+    }),
+  });
+  assert.equal(validFinish.status, 200);
+});
+
 test("finishing a workday saves its state and grouped expenses", async () => {
   const startResponse = await fetch(`${app.baseUrl}/api/workdays`, {
     method: "POST",
