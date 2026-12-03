@@ -148,6 +148,7 @@ export function prepareWorkdayUpdate(current: WorkdayRecord, patch: WorkdayEditI
   }
   const startOdometer = patch.start_odometer ?? Number(current.start_odometer);
   const endOdometer = patch.end_odometer ?? Number(current.end_odometer);
+  validateWorkdayStart(startOdometer);
   validateFinalOdometer(startOdometer, endOdometer);
   const earnings = {
     earnings_uber: patch.earnings_uber ?? Number(current.earnings_uber),

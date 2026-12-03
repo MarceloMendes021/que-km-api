@@ -48,6 +48,10 @@ test("workday edits validate date, odometers, earnings and optimistic version", 
       { statusCode: 400 },
     );
     assert.throws(
+      () => prepareWorkdayUpdate(currentWorkday, { start_odometer: -1 }, new Date("2026-12-02T02:00:00.000Z")),
+      { statusCode: 400 },
+    );
+    assert.throws(
       () => prepareWorkdayUpdate(currentWorkday, { earnings_uber: -1 }, new Date("2026-12-02T02:00:00.000Z")),
       { statusCode: 400 },
     );
