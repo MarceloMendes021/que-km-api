@@ -5,6 +5,7 @@ import {
   createActive,
   findActiveByUserInTransaction,
   findByIdForUser,
+  findActiveByUser,
   listFinishedByUserMonth,
   lockFinishedById,
   updateFinishedWithVersion,
@@ -157,6 +158,11 @@ export function prepareWorkdayUpdate(current: WorkdayRecord, patch: WorkdayEditI
 
 export function workdayEtag(workdayId: string, version: number): string {
   return `"workday-${workdayId}-v${version}"`;
+}
+
+export async function getActiveWorkday(userId: string) {
+  const workday = await findActiveByUser(userId);
+  return workday ? { ...workday, date: recordDate(workday.date) } : null;
 }
 
 export async function listWorkdays(userId: string, month: string) {

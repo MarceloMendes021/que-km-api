@@ -124,6 +124,17 @@ export type WorkdayUpdate = {
   earnings_particular?: number;
 };
 
+export async function findActiveByUser(userId: string): Promise<WorkdayRecord | null> {
+  const result = await db.query<WorkdayRecord>(
+    `SELECT * FROM workdays
+     WHERE user_id = $1 AND status = 'active'
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [userId],
+  );
+  return result.rows[0] ?? null;
+}
+
 export async function listFinishedByUserMonth(userId: string, month: string): Promise<WorkdayRecord[]> {
   const result = await db.query<WorkdayRecord>(
     `SELECT w.*,

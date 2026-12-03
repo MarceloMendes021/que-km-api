@@ -1,12 +1,12 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
-import { db } from "../db/client";
 import { BadRequestError } from "../middleware/errorHandler";
 import {
   deleteWorkday as deleteWorkdayService,
   finishWorkday,
   getWorkdayDetail,
+  getActiveWorkday,
   listWorkdays,
   startWorkday,
   updateWorkday as updateWorkdayService,
@@ -81,13 +81,7 @@ router.post("/", requireAuth, async (req: Request, res: Response, next: NextFunc
  */
 router.get("/active", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await db.query(
-      `SELECT * FROM workdays 
-       WHERE user_id = $1 AND status = 'active'`,
-      [req.userId],
-    );
-
-    res.json(result.rows[0] ?? null);
+    res.json(await getActiveWorkday(req.userId!));
   } catch (error) {
     next(error);
   }

@@ -62,7 +62,9 @@ test("POST /api/workdays and GET /api/workdays/active persist and isolate active
 
   const resumedResponse = await fetch(`${firstApp.baseUrl}/api/workdays/active`);
   assert.equal(resumedResponse.status, 200);
-  assert.equal((await resumedResponse.json()).id, created.id);
+  const resumed = await resumedResponse.json();
+  assert.equal(resumed.id, created.id);
+  assert.equal(resumed.date, created.date);
 
   const duplicateResponse = await fetch(`${firstApp.baseUrl}/api/workdays`, {
     method: "POST",
