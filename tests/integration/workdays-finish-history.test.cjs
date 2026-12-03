@@ -43,6 +43,22 @@ async function startWorkday(startOdometer) {
   return response.json();
 }
 
+test("GET /api/workdays rejects missing or invalid month filters", async (t) => {
+  const cases = [
+    ["missing month", "/api/workdays"],
+    ["malformed month", "/api/workdays?month=2026-1"],
+    ["out-of-range month", "/api/workdays?month=2026-13"],
+  ];
+
+  for (const [name, path] of cases) {
+    await t.test(name, async () => {
+      const response = await fetch(`${app.baseUrl}${path}`);
+      assert.equal(response.status, 400);
+      assert.match(response.headers.get("content-type"), /application\/problem\+json/i);
+    });
+  }
+});
+
 test("finishing workdays validates odometers, persists grouped expenses and returns daily totals", async () => {
   const first = await startWorkday(100);
   const invalidFinish = await fetch(`${app.baseUrl}/api/workdays/${first.id}/finish`, {

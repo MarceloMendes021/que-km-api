@@ -1,7 +1,7 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
-import { BadRequestError } from "../middleware/errorHandler";
+import { monthSchema } from "../schemas/common";
 import {
   deleteWorkday as deleteWorkdayService,
   finishWorkday,
@@ -176,12 +176,7 @@ router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, nex
  */
 router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { month } = req.query;
-
-    if (!month || typeof month !== "string") {
-      throw new BadRequestError("Informe o mÃªs no formato YYYY-MM");
-    }
-
+    const month = monthSchema.parse(req.query.month);
     res.json(await listWorkdays(req.userId!, month));
   } catch (error) {
     next(error);
