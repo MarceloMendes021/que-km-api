@@ -130,7 +130,7 @@ export function prepareWorkdayUpdate(current: WorkdayRecord, patch: WorkdayEditI
   const date = patch.date ?? recordDate(current.date);
   const parsedDate = new Date(`${date}T00:00:00.000Z`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date || date > today) {
-    throw new BadRequestError("A data da jornada deve ser v?lida e n?o pode estar no futuro.");
+    throw new BadRequestError("A data da jornada deve ser válida e não pode estar no futuro.");
   }
   const startOdometer = patch.start_odometer ?? Number(current.start_odometer);
   const endOdometer = patch.end_odometer ?? Number(current.end_odometer);

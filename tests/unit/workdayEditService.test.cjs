@@ -35,7 +35,10 @@ test("workday edits validate date, odometers, earnings and optimistic version", 
   await t.test("rejects a date after the current date in Brazil", () => {
     assert.throws(
       () => prepareWorkdayUpdate(currentWorkday, { date: "2026-12-02" }, new Date("2026-12-02T02:00:00.000Z")),
-      { statusCode: 400 },
+      {
+        statusCode: 400,
+        message: "A data da jornada deve ser válida e não pode estar no futuro.",
+      },
     );
   });
 
