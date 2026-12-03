@@ -124,6 +124,25 @@ export type WorkdayUpdate = {
   earnings_particular?: number;
 };
 
+export async function listFinishedByUserMonth(userId: string, month: string): Promise<WorkdayRecord[]> {
+  const result = await db.query<WorkdayRecord>(
+    `SELECT w.*,
+       (w.earnings_uber + w.earnings_99 + w.earnings_particular) AS total_earnings,
+       (w.end_odometer - w.start_odometer) AS km_driven,
+       COALESCE(SUM(e.amount), 0) AS total_expenses,
+       COALESCE(SUM(e.amount) FILTER (WHERE e.category = 'fuel'), 0) AS expenses_fuel,
+       COALESCE(SUM(e.amount) FILTER (WHERE e.category = 'food'), 0) AS expenses_food,
+       COALESCE(SUM(e.amount) FILTER (WHERE e.category = 'other'), 0) AS expenses_other
+     FROM workdays w
+     LEFT JOIN expenses e ON e.workday_id = w.id AND e.user_id = w.user_id
+     WHERE w.user_id = $1 AND w.status = 'finished' AND TO_CHAR(w.date, 'YYYY-MM') = $2
+     GROUP BY w.id
+     ORDER BY w.date DESC, w.created_at DESC`,
+    [userId, month],
+  );
+  return result.rows;
+}
+
 export async function findByIdForUser(userId: string, workdayId: string): Promise<WorkdayRecord | null> {
   const result = await db.query<WorkdayRecord>(
     "SELECT * FROM workdays WHERE id = $1 AND user_id = $2",
