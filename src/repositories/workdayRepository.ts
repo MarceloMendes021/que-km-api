@@ -99,8 +99,9 @@ export async function finishActive(
 
 export async function listFinishedByUserDate(userId: string, date: string): Promise<WorkdayRecord[]> {
   const result = await db.query<WorkdayRecord>(
-    `SELECT * FROM workdays
-     WHERE user_id = $1 AND date = $2 AND status = 'finished'
+    `SELECT id, user_id, date, start_odometer, end_odometer, earnings_uber, earnings_99,
+       earnings_particular, status, version, created_at, updated_at
+     FROM workdays WHERE user_id = $1 AND date = $2 AND status = 'finished'
      ORDER BY created_at ASC`,
     [userId, date],
   );
