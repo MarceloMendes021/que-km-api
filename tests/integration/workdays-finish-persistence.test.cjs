@@ -92,6 +92,13 @@ test("finishing a workday saves its state and grouped expenses", async () => {
   });
   assert.equal(finishResponse.status, 200);
   const finished = await finishResponse.json();
+  assert.equal(finished.id, started.id);
+  assert.equal(finished.status, "finished");
+  assert.equal(Number(finished.start_odometer), 100);
+  assert.equal(Number(finished.end_odometer), 110);
+  assert.equal(Number(finished.earnings_uber), 50);
+  assert.equal(Number(finished.expenses_fuel), 5);
+  assert.equal(finished.workday.id, started.id);
   assert.equal(finished.workday.status, "finished");
   assert.equal(Number(finished.workday.expenses_fuel), 5);
   assert.equal(Number(finished.workday.expenses_other), 2);

@@ -144,7 +144,11 @@ router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, nex
   try {
     const id = req.params.id as string;
     const data = finishWorkdaySchema.parse(req.body);
-    res.json(await finishWorkday(req.userId!, id, data));
+    const result = await finishWorkday(req.userId!, id, data);
+    res.json({
+      ...result.workday,
+      ...result,
+    });
   } catch (error) {
     next(error);
   }
