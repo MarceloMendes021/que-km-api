@@ -1,8 +1,17 @@
 import { Router, Request, Response, NextFunction } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
-import { db } from "../db/client";
-import { BadRequestError, NotFoundError } from "../middleware/errorHandler";
+import { monthSchema } from "../schemas/common";
+import {
+  deleteWorkday as deleteWorkdayService,
+  finishWorkday,
+  getWorkdayDetail,
+  getActiveWorkday,
+  listWorkdays,
+  startWorkday,
+  updateWorkday as updateWorkdayService,
+  workdayEtag,
+} from "../services/workdayService";
 
 const router = Router();
 
@@ -50,25 +59,7 @@ const finishWorkdaySchema = z.object({
 router.post("/", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { start_odometer } = startWorkdaySchema.parse(req.body);
-
-    const active = await db.query(
-      `SELECT id FROM workdays 
-       WHERE user_id = $1 AND status = 'active'`,
-      [req.userId],
-    );
-
-    if (active.rows[0]) {
-      throw new BadRequestError("Já existe uma jornada ativa");
-    }
-
-    const result = await db.query(
-      `INSERT INTO workdays (user_id, date, start_odometer, status)
-       VALUES ($1, (CURRENT_TIMESTAMP AT TIME ZONE 'America/Sao_Paulo')::date, $2, 'active')
-       RETURNING *`,
-      [req.userId, start_odometer],
-    );
-
-    res.status(201).json(result.rows[0]);
+    res.status(201).json(await startWorkday(req.userId!, start_odometer));
   } catch (error) {
     next(error);
   }
@@ -90,13 +81,7 @@ router.post("/", requireAuth, async (req: Request, res: Response, next: NextFunc
  */
 router.get("/active", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await db.query(
-      `SELECT * FROM workdays 
-       WHERE user_id = $1 AND status = 'active'`,
-      [req.userId],
-    );
-
-    res.json(result.rows[0] ?? null);
+    res.json(await getActiveWorkday(req.userId!));
   } catch (error) {
     next(error);
   }
@@ -157,67 +142,12 @@ router.get("/active", requireAuth, async (req: Request, res: Response, next: Nex
  */
 router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const data = finishWorkdaySchema.parse(req.body);
-
-    const workday = await db.query(
-      `SELECT * FROM workdays 
-       WHERE id = $1 AND user_id = $2 AND status = 'active'`,
-      [id, req.userId],
-    );
-
-    if (!workday.rows[0]) {
-      throw new NotFoundError("Jornada não encontrada ou já encerrada");
-    }
-
-    if (data.end_odometer < workday.rows[0].start_odometer) {
-      throw new BadRequestError("KM final não pode ser menor que o KM inicial");
-    }
-
-    const result = await db.query(
-      `UPDATE workdays SET
-         end_odometer = $1,
-         earnings_uber = $2,
-         earnings_99 = $3,
-         earnings_particular = $4,
-         status = 'finished',
-         updated_at = NOW()
-       WHERE id = $5 AND user_id = $6
-       RETURNING *`,
-      [data.end_odometer, data.earnings_uber, data.earnings_99, data.earnings_particular, id, req.userId],
-    );
-
-    const workdayDate = workday.rows[0].date;
-
-    if (data.expenses_fuel > 0) {
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-         VALUES ($1, $2, 'fuel', $3, $4)`,
-        [req.userId, id, data.expenses_fuel, workdayDate],
-      );
-    }
-
-    if (data.expenses_food > 0) {
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-         VALUES ($1, $2, 'food', $3, $4)`,
-        [req.userId, id, data.expenses_food, workdayDate],
-      );
-    }
-
-    if (data.expenses_other > 0) {
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-         VALUES ($1, $2, 'other', $3, $4)`,
-        [req.userId, id, data.expenses_other, workdayDate],
-      );
-    }
-
+    const result = await finishWorkday(req.userId!, id, data);
     res.json({
-      ...result.rows[0],
-      expenses_fuel: data.expenses_fuel,
-      expenses_food: data.expenses_food,
-      expenses_other: data.expenses_other,
+      ...result.workday,
+      ...result,
     });
   } catch (error) {
     next(error);
@@ -250,32 +180,8 @@ router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, nex
  */
 router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { month } = req.query;
-
-    if (!month || typeof month !== "string") {
-      throw new BadRequestError("Informe o mês no formato YYYY-MM");
-    }
-
-    const result = await db.query(
-      `SELECT 
-     w.*,
-     (w.earnings_uber + w.earnings_99 + w.earnings_particular) as total_earnings,
-     (end_odometer - start_odometer) as km_driven,
-     COALESCE(SUM(e.amount), 0) as total_expenses,
-     COALESCE(SUM(CASE WHEN e.category = 'fuel' THEN e.amount ELSE 0 END), 0) as expenses_fuel,
-     COALESCE(SUM(CASE WHEN e.category = 'food' THEN e.amount ELSE 0 END), 0) as expenses_food,
-     COALESCE(SUM(CASE WHEN e.category = 'other' THEN e.amount ELSE 0 END), 0) as expenses_other
-   FROM workdays w
-   LEFT JOIN expenses e ON e.workday_id = w.id
-   WHERE w.user_id = $1
-     AND w.status = 'finished'
-     AND TO_CHAR(w.date, 'YYYY-MM') = $2
-   GROUP BY w.id
-   ORDER BY w.date DESC, w.created_at DESC`,
-      [req.userId, month],
-    );
-
-    res.json(result.rows);
+    const month = monthSchema.parse(req.query.month);
+    res.json(await listWorkdays(req.userId!, month));
   } catch (error) {
     next(error);
   }
@@ -295,35 +201,76 @@ router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunct
  *         required: true
  *         schema:
  *           type: string
+ *       - in: header
+ *         name: If-Match
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ETag forte no formato "workday-{id}-v{version}", retornado por GET /api/workdays/{id}.
  *     responses:
  *       200:
  *         description: Jornada removida
+ *       412:
+ *         description: A jornada foi alterada desde a última leitura
+ *       428:
+ *         description: Cabeçalho If-Match obrigatório
  *       404:
  *         description: Jornada não encontrada
  *       401:
  *         description: Não autorizado
  */
+/**
+ * @swagger
+ * /api/workdays/{id}:
+ *   get:
+ *     summary: Consulta uma jornada encerrada e sua versão atual
+ *     tags: [Workdays]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Detalhes da jornada e resumo diário; o cabeçalho ETag pode ser usado em If-Match para editar ou excluir
+ *         headers:
+ *           ETag:
+ *             schema:
+ *               type: string
+ *             description: Versão atual da jornada para uso em If-Match
+ *       404:
+ *         description: Jornada não encontrada
+ *       401:
+ *         description: Não autorizado
+ */
+router.get("/:id", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = req.params.id as string;
+    const workday = await getWorkdayDetail(req.userId!, id);
+    res.setHeader("ETag", workdayEtag(workday.id, workday.version));
+    res.json(workday);
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.delete("/:id", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
-
-    const workday = await db.query(`SELECT id FROM workdays WHERE id = $1 AND user_id = $2`, [id, req.userId]);
-
-    if (!workday.rows[0]) {
-      return res.status(404).json({ error: "Jornada não encontrada" });
-    }
-
-    await db.query(`DELETE FROM expenses WHERE workday_id = $1`, [id]);
-
-    await db.query(`DELETE FROM workdays WHERE id = $1`, [id]);
-
-    res.json({ deleted: true });
+    const id = req.params.id as string;
+    const expectedVersion = expectedVersionFromHeader(req.get("If-Match"), id);
+    res.json(await deleteWorkdayService(req.userId!, id, expectedVersion));
   } catch (error) {
     next(error);
   }
 });
 
 const updateWorkdaySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  start_odometer: z.number().min(0).optional(),
+  end_odometer: z.number().min(0).optional(),
   earnings_uber: z.number().min(0).optional(),
   earnings_99: z.number().min(0).optional(),
   earnings_particular: z.number().min(0).optional(),
@@ -331,6 +278,13 @@ const updateWorkdaySchema = z.object({
   expenses_food: z.number().min(0).optional(),
   expenses_other: z.number().min(0).optional(),
 });
+
+function expectedVersionFromHeader(ifMatch: string | undefined, workdayId: string): number | undefined {
+  if (!ifMatch) return undefined;
+  const escapedId = workdayId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = ifMatch.match(new RegExp(`^"workday-${escapedId}-v(\\d+)"$`));
+  return match ? Number(match[1]) : -1;
+}
 
 /**
  * @swagger
@@ -346,6 +300,12 @@ const updateWorkdaySchema = z.object({
  *         required: true
  *         schema:
  *           type: string
+ *       - in: header
+ *         name: If-Match
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ETag forte retornado por GET /api/workdays/{id}.
  *     requestBody:
  *       content:
  *         application/json:
@@ -367,6 +327,15 @@ const updateWorkdaySchema = z.object({
  *     responses:
  *       200:
  *         description: Jornada atualizada
+ *         headers:
+ *           ETag:
+ *             schema:
+ *               type: string
+ *             description: Nova versão da jornada para uso em If-Match
+ *       412:
+ *         description: A jornada foi alterada desde a última leitura
+ *       428:
+ *         description: Cabeçalho If-Match obrigatório
  *       404:
  *         description: Jornada não encontrada
  *       401:
@@ -374,54 +343,12 @@ const updateWorkdaySchema = z.object({
  */
 router.patch("/:id", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const { id } = req.params;
+    const id = req.params.id as string;
     const data = updateWorkdaySchema.parse(req.body);
-
-    const workday = await db.query(`SELECT id FROM workdays WHERE id = $1 AND user_id = $2 AND status = 'finished'`, [id, req.userId]);
-
-    if (!workday.rows[0]) {
-      throw new NotFoundError("Jornada não encontrada");
-    }
-
-    const result = await db.query(
-      `UPDATE workdays SET
-         earnings_uber = COALESCE($1, earnings_uber),
-         earnings_99 = COALESCE($2, earnings_99),
-         earnings_particular = COALESCE($3, earnings_particular),
-         updated_at = NOW()
-       WHERE id = $4 AND user_id = $5
-       RETURNING *`,
-      [data.earnings_uber, data.earnings_99, data.earnings_particular, id, req.userId],
-    );
-
-    if (data.expenses_fuel !== undefined) {
-      await db.query(`DELETE FROM expenses WHERE workday_id = $1 AND category = 'fuel'`, [id]);
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-     VALUES ($1, $2, 'fuel', $3, (SELECT date FROM workdays WHERE id = $2))`,
-        [req.userId, id, data.expenses_fuel],
-      );
-    }
-
-    if (data.expenses_food !== undefined) {
-      await db.query(`DELETE FROM expenses WHERE workday_id = $1 AND category = 'food'`, [id]);
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-     VALUES ($1, $2, 'food', $3, (SELECT date FROM workdays WHERE id = $2))`,
-        [req.userId, id, data.expenses_food],
-      );
-    }
-
-    if (data.expenses_other !== undefined) {
-      await db.query(`DELETE FROM expenses WHERE workday_id = $1 AND category = 'other'`, [id]);
-      await db.query(
-        `INSERT INTO expenses (user_id, workday_id, category, amount, date)
-     VALUES ($1, $2, 'other', $3, (SELECT date FROM workdays WHERE id = $2))`,
-        [req.userId, id, data.expenses_other],
-      );
-    }
-
-    res.json(result.rows[0]);
+    const expectedVersion = expectedVersionFromHeader(req.get("If-Match"), id);
+    const result = await updateWorkdayService(req.userId!, id, expectedVersion, data);
+    res.setHeader("ETag", workdayEtag(id, result.workday.version));
+    res.json(result);
   } catch (error) {
     next(error);
   }

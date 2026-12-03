@@ -6,6 +6,10 @@
   "scripts": {
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "build": "tsc",
+    "test:unit": "npm run build && node --test tests/unit/*.test.cjs",
+    "test": "npm run build && node --test",
+    "test:local": "node scripts/local-test-runner.cjs",
+    "test:db:stop": "docker compose -f compose.test.yaml stop postgres",
     "start": "node dist/server.js"
   },
   "keywords": [],

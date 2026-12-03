@@ -7,6 +7,7 @@ Backend REST para o app de controle financeiro de motoristas autônomos.
 [Frontend](https://github.com/MarceloMendes021/que-km-web) · [API em Produção](https://que-km-api.onrender.com) · [Reportar Bug](https://github.com/MarceloMendes021/que-km-api/issues)
 
 ![Deploy](https://img.shields.io/badge/deploy-render-46E3B7?style=flat-square&logo=render)
+![API CI](https://github.com/MarceloMendes021/que-km-api/actions/workflows/ci.yml/badge.svg?branch=develop)
 ![TypeScript](https://img.shields.io/badge/typescript-6.0-007ACC?style=flat-square&logo=typescript)
 ![Node.js](https://img.shields.io/badge/node-22-339933?style=flat-square&logo=node.js)
 
@@ -90,7 +91,7 @@ expenses
 
 ## Rotas
 
-Todas as rotas abaixo de `/api/` (exceto `/api/webhooks`) exigem o header:
+O webhook do Clerk é recebido em `/webhooks/clerk` e não exige autenticação de usuário. As demais rotas sob `/api/` exigem o header:
 
 ```
 Authorization: Bearer <clerk_jwt_token>
@@ -98,19 +99,21 @@ Authorization: Bearer <clerk_jwt_token>
 
 | Método | Rota                       | Descrição                                            |
 | ------ | -------------------------- | ---------------------------------------------------- |
-| POST   | `/api/webhooks/clerk`      | Cria o usuário no banco após cadastro no Clerk       |
+| POST   | `/webhooks/clerk`          | Cria o usuário no banco após cadastro no Clerk       |
 | GET    | `/api/profile`             | Retorna o perfil do usuário autenticado              |
-| PUT    | `/api/profile`             | Atualiza nome e foto do perfil                       |
+| PATCH  | `/api/profile`             | Atualiza nome e foto do perfil                       |
 | GET    | `/api/journey-config`      | Retorna a configuração de veículo e metas            |
 | PUT    | `/api/journey-config`      | Salva ou atualiza a configuração                     |
 | POST   | `/api/workdays`            | Inicia uma nova jornada com hodômetro inicial        |
 | GET    | `/api/workdays/active`     | Retorna a jornada ativa do usuário, se houver        |
 | GET    | `/api/workdays`            | Lista jornadas finalizadas do mês (`?month=YYYY-MM`) |
 | PATCH  | `/api/workdays/:id/finish` | Encerra a jornada com ganhos e despesas              |
+| GET    | `/api/workdays/:id`        | Retorna os detalhes e o resumo diário da jornada     |
+| PATCH  | `/api/workdays/:id`        | Edita uma jornada finalizada                         |
 | DELETE | `/api/workdays/:id`        | Remove uma jornada e suas despesas                   |
 | GET    | `/api/expenses`            | Lista despesas do mês (`?month=YYYY-MM`)             |
 | POST   | `/api/expenses`            | Adiciona uma despesa                                 |
-| PUT    | `/api/expenses/:id`        | Atualiza uma despesa                                 |
+| PATCH  | `/api/expenses/:id`        | Atualiza uma despesa                                 |
 | DELETE | `/api/expenses/:id`        | Remove uma despesa                                   |
 | GET    | `/api/insights`            | Retorna métricas financeiras do mês atual            |
 
@@ -118,8 +121,9 @@ Authorization: Bearer <clerk_jwt_token>
 
 ## Pré-requisitos
 
-- [Node.js](https://nodejs.org) v18 ou superior
+- [Node.js](https://nodejs.org) v22
 - PostgreSQL rodando localmente ou acessível via URL
+- [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) para iniciar o banco isolado usado nos testes de integração locais
 - Uma conta no [Clerk](https://clerk.com) com um aplicativo criado
 
 ---
@@ -187,6 +191,24 @@ npm run build    # Compila o TypeScript para dist/
 npm start        # Roda a versão compilada (produção)
 ```
 
+## Testes e integração contínua
+
+Os testes unitários usam `node:test` e podem ser executados sem PostgreSQL:
+
+```bash
+npm run test:unit
+```
+
+Com o Docker Desktop aberto, inicie o banco isolado, execute os testes de integração e pare o container automaticamente:
+
+```bash
+npm run test:local
+```
+
+O comando usa o serviço definido em `compose.test.yaml`, publica a porta somente em `127.0.0.1:5433`, aguarda o PostgreSQL ficar pronto e define `TEST_DATABASE_URL` apenas durante a execução. O volume `postgres_test_data` conserva o banco de teste entre execuções. Para parar manualmente o container, use `npm run test:db:stop`; para apagar somente esse banco de teste, use `docker compose -f compose.test.yaml down --volumes`.
+
+O helper verifica se o nome da base termina em `_test`, aplica as migrações uma vez e limpa apenas os registros dos usuários de teste. A suíte usa autenticação injetada e não precisa de chaves Clerk. Nunca configure `TEST_DATABASE_URL` com uma URL de produção. O workflow público **API CI** compila a API e executa a suíte automatizada em cada push para `develop` e Pull Request para `main`, usando PostgreSQL temporário. O selo **API CI** no início deste README mostra o estado mais recente da branch; os resultados e a saída de cada teste ficam disponíveis em **Actions → API CI** no GitHub.
+
 ---
 
 ## Deploy
@@ -237,7 +259,7 @@ Cada rota valida o `req.body` com Zod antes de qualquer lógica. Se a validaçã
 O `client.ts` usa `Pool` do `pg` com `db.on("error")` para capturar desconexões sem derrubar o servidor. Resolve o problema de cold start do PostgreSQL no Render, que encerra conexões ociosas após alguns minutos.
 
 **Erros centralizados**
-`errorHandler.ts` define classes de erro (`UnauthorizedError`, `NotFoundError`, `BadRequestError`) que carregam o status HTTP. O Express os intercepta e retorna a resposta correta sem duplicar lógica nas rotas.
+`errorHandler.ts` centraliza erros da API no formato Problem Details da RFC 9457 (`application/problem+json`). Erros de validação retornam HTTP 400 com o nome dos campos e mensagens em português; erros inesperados retornam uma mensagem genérica sem expor detalhes internos.
 
 ---
 

@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: que_km_api_test
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: km_test_local
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d que_km_api_test"]
+      interval: 2s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  postgres_test_data:
