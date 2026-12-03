@@ -197,19 +197,29 @@ router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunct
  *         required: true
  *         schema:
  *           type: string
+ *       - in: header
+ *         name: If-Match
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ETag forte no formato "workday-{id}-v{version}", retornado por GET /api/workdays/{id}.
  *     responses:
  *       200:
  *         description: Jornada removida
+ *       412:
+ *         description: A jornada foi alterada desde a última leitura
+ *       428:
+ *         description: Cabeçalho If-Match obrigatório
  *       404:
- *         description: Jornada nÃ£o encontrada
+ *         description: Jornada não encontrada
  *       401:
- *         description: NÃ£o autorizado
+ *         description: Não autorizado
  */
 /**
  * @swagger
  * /api/workdays/{id}:
  *   get:
- *     summary: Consulta uma jornada finalizada e sua versão
+ *     summary: Consulta uma jornada encerrada e sua versão atual
  *     tags: [Workdays]
  *     security:
  *       - bearerAuth: []
@@ -221,7 +231,12 @@ router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunct
  *           type: string
  *     responses:
  *       200:
- *         description: Jornada e cabeçalho ETag da versão atual
+ *         description: Detalhes da jornada; o cabeçalho ETag pode ser usado em If-Match para editar ou excluir
+ *         headers:
+ *           ETag:
+ *             schema:
+ *               type: string
+ *             description: Versão atual da jornada para uso em If-Match
  *       404:
  *         description: Jornada não encontrada
  *       401:
@@ -281,6 +296,12 @@ function expectedVersionFromHeader(ifMatch: string | undefined, workdayId: strin
  *         required: true
  *         schema:
  *           type: string
+ *       - in: header
+ *         name: If-Match
+ *         required: true
+ *         schema:
+ *           type: string
+ *         description: ETag forte retornado por GET /api/workdays/{id}.
  *     requestBody:
  *       content:
  *         application/json:
@@ -302,10 +323,19 @@ function expectedVersionFromHeader(ifMatch: string | undefined, workdayId: strin
  *     responses:
  *       200:
  *         description: Jornada atualizada
+ *         headers:
+ *           ETag:
+ *             schema:
+ *               type: string
+ *             description: Nova versão da jornada para uso em If-Match
+ *       412:
+ *         description: A jornada foi alterada desde a última leitura
+ *       428:
+ *         description: Cabeçalho If-Match obrigatório
  *       404:
- *         description: Jornada nÃ£o encontrada
+ *         description: Jornada não encontrada
  *       401:
- *         description: NÃ£o autorizado
+ *         description: Não autorizado
  */
 router.patch("/:id", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
