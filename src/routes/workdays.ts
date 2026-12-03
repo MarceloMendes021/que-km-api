@@ -52,9 +52,9 @@ const finishWorkdaySchema = z.object({
  *       201:
  *         description: Jornada iniciada
  *       400:
- *         description: JÃ¡ existe uma jornada ativa
+ *         description: Já existe uma jornada ativa
  *       401:
- *         description: NÃ£o autorizado
+ *         description: Não autorizado
  */
 router.post("/", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -69,7 +69,7 @@ router.post("/", requireAuth, async (req: Request, res: Response, next: NextFunc
  * @swagger
  * /api/workdays/active:
  *   get:
- *     summary: Retorna a jornada ativa do usuÃ¡rio
+ *     summary: Retorna a jornada ativa do usuário
  *     tags: [Workdays]
  *     security:
  *       - bearerAuth: []
@@ -77,7 +77,7 @@ router.post("/", requireAuth, async (req: Request, res: Response, next: NextFunc
  *       200:
  *         description: Jornada ativa ou null
  *       401:
- *         description: NÃ£o autorizado
+ *         description: Não autorizado
  */
 router.get("/active", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -136,9 +136,9 @@ router.get("/active", requireAuth, async (req: Request, res: Response, next: Nex
  *       400:
  *         description: KM final menor que KM inicial
  *       404:
- *         description: Jornada nÃ£o encontrada
+ *         description: Jornada não encontrada
  *       401:
- *         description: NÃ£o autorizado
+ *         description: Não autorizado
  */
 router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -154,7 +154,7 @@ router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, nex
  * @swagger
  * /api/workdays:
  *   get:
- *     summary: Lista jornadas finalizadas do mÃªs
+ *     summary: Lista jornadas finalizadas do mês
  *     tags: [Workdays]
  *     security:
  *       - bearerAuth: []
@@ -165,14 +165,14 @@ router.patch("/:id/finish", requireAuth, async (req: Request, res: Response, nex
  *         schema:
  *           type: string
  *           example: 2026-07
- *         description: MÃªs no formato YYYY-MM
+ *         description: Mês no formato YYYY-MM
  *     responses:
  *       200:
  *         description: Lista de jornadas
  *       400:
- *         description: MÃªs nÃ£o informado
+ *         description: Mês não informado
  *       401:
- *         description: NÃ£o autorizado
+ *         description: Não autorizado
  */
 router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {

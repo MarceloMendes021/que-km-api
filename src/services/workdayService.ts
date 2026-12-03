@@ -187,7 +187,7 @@ export async function listWorkdays(userId: string, month: string) {
 
 export async function getWorkdayDetail(userId: string, workdayId: string) {
   const workday = await findByIdForUser(userId, workdayId);
-  if (!workday || workday.status !== "finished") throw new NotFoundError("Jornada n?o encontrada");
+  if (!workday || workday.status !== "finished") throw new NotFoundError("Jornada não encontrada");
   const expenses = await getWorkdayTotals(userId, workdayId);
   return {
     ...workday,
@@ -201,7 +201,7 @@ export async function getWorkdayDetail(userId: string, workdayId: string) {
 export async function updateWorkday(userId: string, workdayId: string, expectedVersion: number | undefined, patch: WorkdayEditInput) {
   const result = await withTransaction(async (client) => {
     const current = await lockFinishedById(client, userId, workdayId);
-    if (!current) throw new NotFoundError("Jornada n?o encontrada");
+    if (!current) throw new NotFoundError("Jornada não encontrada");
     assertWorkdayVersion(current, expectedVersion);
     const prepared = prepareWorkdayUpdate(current, patch);
     const currentExpenses = await getWorkdayTotals(userId, workdayId, client);
@@ -239,7 +239,7 @@ export async function updateWorkday(userId: string, workdayId: string, expectedV
 }
 
 export function assertDeletableWorkday(workday: Pick<WorkdayRecord, "id" | "status"> | null): true {
-  if (!workday || workday.status !== "finished") throw new NotFoundError("Jornada n?o encontrada");
+  if (!workday || workday.status !== "finished") throw new NotFoundError("Jornada não encontrada");
   return true;
 }
 
@@ -247,11 +247,11 @@ export async function deleteWorkday(userId: string, workdayId: string, expectedV
   await withTransaction(async (client) => {
     const workday = await lockFinishedById(client, userId, workdayId);
     assertDeletableWorkday(workday);
-    if (!workday) throw new NotFoundError("Jornada n?o encontrada");
+    if (!workday) throw new NotFoundError("Jornada não encontrada");
     assertWorkdayVersion(workday, expectedVersion);
     await deleteWorkdayExpenses(client, userId, workdayId);
     const deleted = await deleteFinishedById(client, userId, workdayId);
-    if (!deleted) throw new NotFoundError("Jornada n?o encontrada");
+    if (!deleted) throw new NotFoundError("Jornada não encontrada");
   });
   return { deleted: true };
 }
