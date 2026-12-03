@@ -231,7 +231,7 @@ router.get("/", requireAuth, async (req: Request, res: Response, next: NextFunct
  *           type: string
  *     responses:
  *       200:
- *         description: Detalhes da jornada; o cabeçalho ETag pode ser usado em If-Match para editar ou excluir
+ *         description: Detalhes da jornada e resumo diário; o cabeçalho ETag pode ser usado em If-Match para editar ou excluir
  *         headers:
  *           ETag:
  *             schema:

@@ -188,13 +188,18 @@ export async function listWorkdays(userId: string, month: string) {
 export async function getWorkdayDetail(userId: string, workdayId: string) {
   const workday = await findByIdForUser(userId, workdayId);
   if (!workday || workday.status !== "finished") throw new NotFoundError("Jornada não encontrada");
-  const expenses = await getWorkdayTotals(userId, workdayId);
+  const date = recordDate(workday.date);
+  const [expenses, daySummary] = await Promise.all([
+    getWorkdayTotals(userId, workdayId),
+    getDailySummary(userId, date),
+  ]);
   return {
     ...workday,
-    date: recordDate(workday.date),
+    date,
     expenses_fuel: expenses.fuel.toFixed(2),
     expenses_food: expenses.food.toFixed(2),
     expenses_other: expenses.other.toFixed(2),
+    daySummary,
   };
 }
 
