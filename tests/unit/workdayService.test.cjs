@@ -6,6 +6,7 @@ const {
   assertNoActiveWorkday,
   validateWorkdayStart,
   validateFinalOdometer,
+  validateWorkdayFinish,
   assertWorkdayCanFinish,
 } = require("../../dist/services/workdayService.js");
 
@@ -31,6 +32,24 @@ test("the final odometer must be greater than the starting odometer", () => {
   assert.equal(validateFinalOdometer(100, 101), true);
   assert.throws(() => validateFinalOdometer(100, 100), { statusCode: 400 });
   assert.throws(() => validateFinalOdometer(100, 99), { statusCode: 400 });
+});
+
+test("workday finish validation rejects invalid odometers and negative earnings", () => {
+  const validInput = {
+    start_odometer: 100,
+    end_odometer: 110,
+    earnings_uber: 0,
+    earnings_99: 0,
+    earnings_particular: 0,
+  };
+
+  assert.equal(validateWorkdayFinish(validInput), true);
+  assert.throws(() => validateWorkdayFinish({ ...validInput, start_odometer: Number.NaN }), { statusCode: 400 });
+  assert.throws(() => validateWorkdayFinish({ ...validInput, end_odometer: 100 }), { statusCode: 400 });
+
+  for (const field of ["earnings_uber", "earnings_99", "earnings_particular"]) {
+    assert.throws(() => validateWorkdayFinish({ ...validInput, [field]: -1 }), { statusCode: 400 });
+  }
 });
 
 test("only an active workday can be completed", () => {

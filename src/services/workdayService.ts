@@ -69,22 +69,36 @@ type WorkdayFinishInput = FinishWorkdayInput & {
   expenses_other?: number;
 };
 
+type WorkdayFinishValidationInput = FinishWorkdayInput & { start_odometer: number };
+
 export function assertWorkdayCanFinish(workday: Pick<WorkdayRecord, "status"> | null): asserts workday is Pick<WorkdayRecord, "status"> {
   if (!workday || workday.status !== "active") {
     throw new NotFoundError("Jornada não encontrada ou já encerrada");
   }
 }
 
+export function validateWorkdayFinish(input: WorkdayFinishValidationInput): true {
+  validateFinalOdometer(input.start_odometer, input.end_odometer);
+
+  const earnings = [input.earnings_uber, input.earnings_99, input.earnings_particular];
+  if (earnings.some((amount) => !Number.isFinite(amount) || amount < 0)) {
+    throw new BadRequestError("Os ganhos devem ser valores maiores ou iguais a zero");
+  }
+
+  return true;
+}
+
 export async function finishWorkday(userId: string, workdayId: string, input: WorkdayFinishInput) {
   const workday = await withTransaction(async (client) => {
     const active = await lockActiveById(client, userId, workdayId);
     assertWorkdayCanFinish(active);
-    validateFinalOdometer(Number(active.start_odometer), input.end_odometer);
-
-    const earnings = [input.earnings_uber, input.earnings_99, input.earnings_particular];
-    if (earnings.some((amount) => !Number.isFinite(amount) || amount < 0)) {
-      throw new BadRequestError("Os ganhos devem ser valores maiores ou iguais a zero");
-    }
+    validateWorkdayFinish({
+      start_odometer: Number(active.start_odometer),
+      end_odometer: input.end_odometer,
+      earnings_uber: input.earnings_uber,
+      earnings_99: input.earnings_99,
+      earnings_particular: input.earnings_particular,
+    });
 
     const updated = await finishActive(client, userId, workdayId, input);
     if (!updated) throw new BadRequestError("Não foi possível encerrar a jornada com os dados informados");
