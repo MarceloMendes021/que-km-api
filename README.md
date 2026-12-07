@@ -32,7 +32,7 @@ Recebe os dados de jornadas, despesas e configurações do usuário, calcula os 
 | TypeScript  | 6      | Tipagem                     |
 | PostgreSQL  | —      | Banco de dados              |
 | pg          | 8      | Driver do PostgreSQL        |
-| Clerk       | 4      | Verificação de JWT          |
+| @clerk/backend | 3.34 | Verificação de JWT          |
 | Zod         | 4      | Validação de requisições    |
 | Svix        | 1      | Verificação de webhooks     |
 | ts-node-dev | 2      | Servidor de desenvolvimento |
@@ -243,7 +243,7 @@ Injeta req.userId e passa para a rota
 Se inválido, retorna 401
 ```
 
-Quando um usuário se cadastra pelo Clerk (e-mail ou login social), o Clerk dispara um webhook para `/api/webhooks/clerk`. Esse endpoint verifica a assinatura com Svix e cria o registro do usuário no banco — garantindo que o `clerk_id` existe antes de qualquer outra operação.
+Quando um usuário se cadastra pelo Clerk (e-mail ou login social), o Clerk dispara um webhook para `/webhooks/clerk`. Esse endpoint verifica a assinatura com Svix e cria o registro do usuário no banco — garantindo que o `clerk_id` existe antes de qualquer outra operação.
 
 ---
 
