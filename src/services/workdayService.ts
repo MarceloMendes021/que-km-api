@@ -16,6 +16,7 @@ import {
   withTransaction,
   WorkdayRecord,
   FinishWorkdayInput,
+  lockUserForWorkdayStart,
 } from "../repositories/workdayRepository";
 
 function recordDate(date: string | Date): string {
@@ -30,7 +31,7 @@ export function assertNoActiveWorkday(workday: Pick<WorkdayRecord, "status"> | n
 export async function startWorkday(userId: string, startOdometer: number, now = new Date()) {
   validateWorkdayStart(startOdometer);
   const workday = await withTransaction(async (client) => {
-    await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [userId]);
+    await lockUserForWorkdayStart(client, userId);
     const active = await findActiveByUserInTransaction(client, userId);
     assertNoActiveWorkday(active);
     return createActive(client, userId, getBrazilBusinessDate(now), startOdometer);

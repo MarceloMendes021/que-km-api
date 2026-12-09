@@ -31,6 +31,10 @@ export async function withTransaction<T>(operation: (client: PoolClient) => Prom
   }
 }
 
+export async function lockUserForWorkdayStart(client: PoolClient, userId: string): Promise<void> {
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [userId]);
+}
+
 export async function findActiveByUserInTransaction(client: PoolClient, userId: string): Promise<WorkdayRecord | null> {
   const result = await client.query<WorkdayRecord>(
     `SELECT * FROM workdays WHERE user_id = $1 AND status = 'active' ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,

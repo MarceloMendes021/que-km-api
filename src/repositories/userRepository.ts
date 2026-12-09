@@ -12,6 +12,14 @@ export interface UserProfile {
 
 export type UserProfileUpdate = Partial<Pick<UserProfile, "display_name" | "phone" | "avatar_url">>;
 
+export async function findInternalIdByClerkId(clerkId: string): Promise<Pick<UserProfile, "id"> | null> {
+  const result = await db.query<Pick<UserProfile, "id">>(
+    "SELECT id FROM users WHERE clerk_id = $1",
+    [clerkId],
+  );
+  return result.rows[0] ?? null;
+}
+
 export async function findByClerkId(clerkId: string): Promise<UserProfile | null> {
   const result = await db.query<UserProfile>("SELECT * FROM users WHERE clerk_id = $1", [clerkId]);
   return result.rows[0] ?? null;
