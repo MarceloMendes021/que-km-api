@@ -1,7 +1,7 @@
 import { verifyToken } from "@clerk/backend";
 import { Request, Response, NextFunction } from "express";
 import { UnauthorizedError } from "./errorHandler";
-import { db } from "../db/client";
+import { findInternalIdByClerkId } from "../repositories/userRepository";
 
 declare global {
   namespace Express {
@@ -39,12 +39,12 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
   }
 
   try {
-    const result = await db.query("SELECT id FROM users WHERE clerk_id = $1", [clerkUserId]);
-    if (!result.rows[0]) {
+    const user = await findInternalIdByClerkId(clerkUserId);
+    if (!user) {
       return next(new UnauthorizedError("Usuário não encontrado"));
     }
 
-    req.userId = result.rows[0].id;
+    req.userId = user.id;
     return next();
   } catch (error) {
     return next(error);
