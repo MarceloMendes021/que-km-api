@@ -21,6 +21,18 @@ API REST que alimenta o [Que KM é Esse?](https://que-km-web.vercel.app) — um 
 
 Recebe os dados de jornadas, despesas e configurações do usuário, calcula os insights financeiros e retorna os resultados para o frontend.
 
+## Arquitetura do sistema
+
+O diagrama C4 de containers mostra a aplicação Web, o Clerk, esta API e o PostgreSQL. A aplicação Web envia as requisições autenticadas à API; somente a API acessa o banco. O Clerk envia o evento `user.created` à API por webhook assinado.
+
+<div align="center">
+  <img src="docs/arquitetura-sistema.svg" alt="Diagrama C4 da arquitetura do Que KM é esse?" width="900" />
+</div>
+
+Na API, as rotas tratam o HTTP e validam entradas com Zod; `requireAuth` protege as rotas autenticadas, valida o JWT do Clerk e resolve o usuário interno por meio de `userRepository`. Os serviços concentram regras de negócio e coordenam transações; os repositórios isolam as consultas PostgreSQL via `pg`. O webhook `/webhooks/clerk` valida a assinatura Svix e processa o evento `user.created`. Erros das rotas da API são padronizados pelo `errorHandler` como Problem Details (RFC 9457).
+
+Para ver a jornada da pessoa pelas telas, consulte o [fluxo principal de uso no README da Web](https://github.com/MarceloMendes021/que-km-web#fluxo-principal-de-uso).
+
 ---
 
 ## Stack
@@ -43,23 +55,40 @@ Recebe os dados de jornadas, despesas e configurações do usuário, calcula os 
 
 ```
 src/
+├── config/
+│   └── swagger.ts             # Configuração da documentação OpenAPI
 ├── db/
 │   ├── client.ts              # Pool de conexão com o PostgreSQL
 │   └── migrations/
-│       └── 001_create_tables.sql   # Schema inicial do banco
+│       ├── 001_create_tables.sql
+│       ├── 002_add_workday_version.sql
+│       └── 003_expense_idempotency.sql
 ├── middleware/
 │   ├── auth.ts                # Verifica o JWT do Clerk em rotas protegidas
 │   └── errorHandler.ts        # Tratamento centralizado de erros
+├── repositories/              # Consultas SQL e persistência via pg
+│   ├── expenseRepository.ts
+│   ├── insightsRepository.ts
+│   ├── journeyConfigRepository.ts
+│   ├── userRepository.ts
+│   └── workdayRepository.ts
 ├── routes/
 │   ├── expenses.ts            # CRUD de despesas
-│   ├── insights.ts            # Cálculo de métricas mensais
+│   ├── index.ts               # Composição dos routers
+│   ├── insights.ts            # Endpoints de métricas mensais
 │   ├── journeyConfig.ts       # Configuração de veículo e metas
 │   ├── profile.ts             # Perfil do usuário
-│   ├── webhooks.ts            # Webhook do Clerk para criar usuário no banco
+│   ├── webhooks.ts            # Webhook Clerk verificado com Svix
 │   └── workdays.ts            # Registro de jornadas
+├── schemas/
+│   └── common.ts              # Schemas compartilhados de validação
 ├── services/
-│   └── userService.ts         # Busca e atualiza dados do usuário
-├── types/                     # Tipos TypeScript compartilhados
+│   ├── expenseIdempotency.ts  # Idempotência na criação de despesas
+│   ├── expenseService.ts
+│   ├── insightsService.ts
+│   ├── journeyConfigService.ts
+│   ├── userService.ts
+│   └── workdayService.ts
 ├── app.ts                     # Configuração do Express e rotas
 └── server.ts                  # Inicialização do servidor
 ```
@@ -78,14 +107,18 @@ journey_configs
 
 workdays
   id, user_id*, date, start_odometer, end_odometer,
-  earnings_uber, earnings_99, earnings_particular, status, created_at, updated_at
+  earnings_uber, earnings_99, earnings_particular, status, version,
+  created_at, updated_at
 
 expenses
   id, user_id*, workday_id*, category, amount, description,
   date, payment_method, created_at
+
+expense_idempotency_keys
+  user_id*, idempotency_key, request_hash, response_body, created_at
 ```
 
-`*` chave estrangeira com `ON DELETE CASCADE`
+`user_id` referencia `users.id` com `ON DELETE CASCADE`. `expenses.workday_id` referencia `workdays.id` com `ON DELETE SET NULL`. A tabela `expense_idempotency_keys` usa `(user_id, idempotency_key)` como chave primária para impedir a duplicação de uma criação repetida.
 
 ---
 
@@ -253,7 +286,7 @@ Quando um usuário se cadastra pelo Clerk (e-mail ou login social), o Clerk disp
 Sem ORM. Todas as queries são escritas em SQL usando o driver `pg`. Mais controle sobre o que vai para o banco, sem camada de abstração entre o código e as queries.
 
 **Validação com Zod no entry point**
-Cada rota valida o `req.body` com Zod antes de qualquer lógica. Se a validação falha, o erro é lançado e o `errorHandler` retorna 400 sem precisar de `try/catch` em cada rota.
+As rotas validam as entradas com Zod antes de chamar os serviços. Erros de validação são encaminhados ao `errorHandler`, que responde com HTTP 400 em Problem Details. Os handlers assíncronos encaminham falhas com `next(error)`.
 
 **Pool de conexão com tratamento de queda**
 O `client.ts` usa `Pool` do `pg` com `db.on("error")` para capturar desconexões sem derrubar o servidor. Resolve o problema de cold start do PostgreSQL no Render, que encerra conexões ociosas após alguns minutos.
