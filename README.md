@@ -7,7 +7,7 @@ Backend REST para o app de controle financeiro de motoristas autônomos.
 [Frontend](https://github.com/MarceloMendes021/que-km-web) · [API em Produção](https://que-km-api.onrender.com) · [Reportar Bug](https://github.com/MarceloMendes021/que-km-api/issues)
 
 ![Deploy](https://img.shields.io/badge/deploy-render-46E3B7?style=flat-square&logo=render)
-![API CI](https://github.com/MarceloMendes021/que-km-api/actions/workflows/ci.yml/badge.svg?branch=develop)
+[![API CI](https://github.com/MarceloMendes021/que-km-api/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/MarceloMendes021/que-km-api/actions/workflows/ci.yml?query=branch%3Adevelop)
 ![TypeScript](https://img.shields.io/badge/typescript-6.0-007ACC?style=flat-square&logo=typescript)
 ![Node.js](https://img.shields.io/badge/node-22-339933?style=flat-square&logo=node.js)
 
@@ -141,14 +141,16 @@ Authorization: Bearer <clerk_jwt_token>
 | GET    | `/api/workdays/active`     | Retorna a jornada ativa do usuário, se houver        |
 | GET    | `/api/workdays`            | Lista jornadas finalizadas do mês (`?month=YYYY-MM`) |
 | PATCH  | `/api/workdays/:id/finish` | Encerra a jornada com ganhos e despesas              |
-| GET    | `/api/workdays/:id`        | Retorna os detalhes e o resumo diário da jornada     |
-| PATCH  | `/api/workdays/:id`        | Edita uma jornada finalizada                         |
-| DELETE | `/api/workdays/:id`        | Remove uma jornada e suas despesas                   |
+| GET    | `/api/workdays/:id`        | Retorna detalhes, resumo diário e ETag da jornada   |
+| PATCH  | `/api/workdays/:id`        | Edita uma jornada finalizada usando `If-Match`      |
+| DELETE | `/api/workdays/:id`        | Remove jornada e despesas usando `If-Match`         |
 | GET    | `/api/expenses`            | Lista despesas do mês (`?month=YYYY-MM`)             |
 | POST   | `/api/expenses`            | Adiciona uma despesa                                 |
 | PATCH  | `/api/expenses/:id`        | Atualiza uma despesa                                 |
 | DELETE | `/api/expenses/:id`        | Remove uma despesa                                   |
-| GET    | `/api/insights`            | Retorna métricas financeiras do mês atual            |
+| GET    | `/api/insights?month=YYYY-MM` | Retorna métricas financeiras do mês informado    |
+
+Para editar ou excluir uma jornada, primeiro consulte `GET /api/workdays/:id` e envie o valor de `ETag` recebido no cabeçalho `If-Match`. Sem esse cabeçalho, a API responde `428`; se a jornada tiver mudado desde a consulta, responde `412`. Na criação de despesas, `Idempotency-Key` é opcional: ao enviar um UUID, repetir a mesma chave com os mesmos dados retorna o resultado já criado; reutilizá-la com dados diferentes retorna `409`.
 
 ---
 
@@ -188,13 +190,14 @@ Preencha o `.env`:
 # String de conexão do PostgreSQL
 DATABASE_URL=postgresql://usuario:senha@localhost:5432/que_km
 
-# Chave secreta do Clerk — dashboard.clerk.com > API Keys > Secret key
-CLERK_SECRET_KEY=sk_live_...
+# Chave secreta da instância Clerk Development
+# dashboard.clerk.com > seu app > API Keys > Secret key
+CLERK_SECRET_KEY=sk_test_your_key_here
 
 # Segredo do webhook do Clerk — dashboard.clerk.com > Webhooks > Signing secret
 CLERK_WEBHOOK_SECRET=whsec_...
 
-# URL do issuer do Clerk — dashboard.clerk.com > API Keys > JWT issuer
+# URL do issuer da instância Clerk Development — dashboard.clerk.com > API Keys > JWT issuer
 CLERK_ISSUER_URL=https://seu-app.clerk.accounts.dev
 
 # Porta local do servidor
@@ -241,6 +244,8 @@ npm run test:local
 O comando usa o serviço definido em `compose.test.yaml`, publica a porta somente em `127.0.0.1:5433`, aguarda o PostgreSQL ficar pronto e define `TEST_DATABASE_URL` apenas durante a execução. O volume `postgres_test_data` conserva o banco de teste entre execuções. Para parar manualmente o container, use `npm run test:db:stop`; para apagar somente esse banco de teste, use `docker compose -f compose.test.yaml down --volumes`.
 
 O helper verifica se o nome da base termina em `_test`, aplica as migrações uma vez e limpa apenas os registros dos usuários de teste. A suíte usa autenticação injetada e não precisa de chaves Clerk. Nunca configure `TEST_DATABASE_URL` com uma URL de produção. O workflow público **API CI** compila a API e executa a suíte automatizada em cada push para `develop` e Pull Request para `main`, usando PostgreSQL temporário. O selo **API CI** no início deste README mostra o estado mais recente da branch; os resultados e a saída de cada teste ficam disponíveis em **Actions → API CI** no GitHub.
+
+Os testes unitários ficam em `tests/unit` e cobrem regras de negócio e middleware; os testes de integração em `tests/integration` exercitam os endpoints com PostgreSQL. `tests/helpers` prepara a aplicação e o banco de teste, enquanto `scripts/local-test-runner.cjs` inicializa o ambiente isolado descrito em `compose.test.yaml`.
 
 ---
 
